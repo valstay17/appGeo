@@ -8,6 +8,23 @@ import MapView, { MapPressEvent, Marker } from "react-native-maps";
 import { Modalize } from 'react-native-modalize';
 import { useMarkers } from "./context/MarkersContext";
 
+// Subir imagen a Cloudinary y obtener la URL pública
+async function uploadImageToCloudinary(uri: string): Promise<string> {
+  const data = new FormData();
+  data.append('file', {
+    uri,
+    type: 'image/jpeg',
+    name: 'photo.jpg'
+  } as any);
+  data.append('upload_preset', 'ml_default');
+  const res = await fetch('https://api.cloudinary.com/v1_1/dot8nmj6m/image/upload', {
+    method: 'POST',
+    body: data
+  });
+  const result = await res.json();
+  return result.secure_url;
+}
+
 // Tipo para los marcadores
 type MarcadorType = {
   id: number;
@@ -82,12 +99,24 @@ export default function App() {
   const handlePress = async (event: MapPressEvent) => {
     if (isAddingMarker) {
       const { latitude, longitude } = event.nativeEvent.coordinate;
+      // Subir fotos seleccionadas a Cloudinary antes de guardar
+      let photoUrls: string[] = [];
+      if (selectedPhotos.length > 0) {
+        for (const uri of selectedPhotos) {
+          try {
+            const url = await uploadImageToCloudinary(uri);
+            photoUrls.push(url);
+          } catch (e) {
+            console.error("Error al subir foto a Cloudinary:", e);
+          }
+        }
+      }
       const nuevoMarcador = {
         id: nextId,
         latitude,
         longitude,
         title: `Marcador ${nextId}`,
-        photos: [],
+        photos: photoUrls,
         streetNumber: "",
         poste: "",
         lum: "",
@@ -98,9 +127,7 @@ export default function App() {
       };
       setMarkers([...markers, nuevoMarcador]);
       setNextId(nextId + 1);
-      setIsAddingMarker(false); // Desactivar modo de agregar marcador
-
-      // Enviar al backend
+      setIsAddingMarker(false);
       try {
         await fetch("http://10.0.2.2:3000/marcadores", {
           method: "POST",
@@ -170,12 +197,29 @@ export default function App() {
   // Al actualizar el marcador, guarda el valor de otherCategory si corresponde
   const updateMarkerTitle = async () => {
     if (selectedMarker) {
+      // Subir nuevas fotos a Cloudinary antes de guardar
+      let photoUrls: string[] = [];
+      if (selectedPhotos.length > 0) {
+        for (const uri of selectedPhotos) {
+          // Si la foto ya es una URL de Cloudinary, no la subas de nuevo
+          if (uri.startsWith('https://res.cloudinary.com/')) {
+            photoUrls.push(uri);
+          } else {
+            try {
+              const url = await uploadImageToCloudinary(uri);
+              photoUrls.push(url);
+            } catch (e) {
+              console.error("Error al subir foto a Cloudinary:", e);
+            }
+          }
+        }
+      }
       setMarkers(markers.map((marker: MarcadorType) =>
         marker.id === selectedMarker.id
           ? {
               ...marker,
               title: editTitle,
-              photos: selectedPhotos,
+              photos: photoUrls,
               streetNumber: editStreetNumber,
               observaciones: editObservaciones,
               poste: selectedMarker.poste === 'otro_tipo' && otherCategory ? otherCategory : selectedMarker.poste,
@@ -196,8 +240,7 @@ export default function App() {
             latitude: selectedMarker.latitude,
             longitude: selectedMarker.longitude,
             title: editTitle,
-            photos: selectedPhotos,
-            // category eliminado
+            photos: photoUrls,
             streetNumber: editStreetNumber,
             poste: selectedMarker.poste === 'otro_tipo' && otherCategory ? otherCategory : selectedMarker.poste,
             lum: selectedMarker.lum === 'otro_tipo' && otherLum ? otherLum : selectedMarker.lum,

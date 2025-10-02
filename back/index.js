@@ -50,7 +50,12 @@ app.post('/export-shapefile', async (req, res) => {
 // Endpoint para consultar todos los marcadores
 app.get("/marcadores", async (req, res) => {
   const marcadores = await prisma.marcador.findMany();
-  res.json(marcadores);
+  // Asegura que photos se envía como arreglo
+  const marcadoresConFotos = marcadores.map(m => ({
+    ...m,
+    photos: m.photos ? JSON.parse(m.photos) : []
+  }));
+  res.json(marcadoresConFotos);
 });
 
 // Endpoint para crear un marcador

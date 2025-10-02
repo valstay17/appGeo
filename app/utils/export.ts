@@ -55,7 +55,10 @@ export async function exportMarkersToKML(markers: any[], filename: string) {
   const kmlHeader = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>Marcadores</name>`;
   const kmlFooter = `\n  </Document>\n</kml>\n`;
   const placemarks = markers.map(marker => {
-    const allInfo = `No. Calle: ${marker.streetNumber || ""}\nPoste: ${marker.poste || ""}\nLum: ${marker.lum || ""}\nMarca: ${marker.marca || ""}\nAcción: ${marker.accion || ""}\nObservaciones: ${marker.observaciones || ""}\nFecha: ${marker.fecha || ""}`;
+    const photoInfo = marker.photos && marker.photos.length > 0
+      ? `Fotos:\n${marker.photos.map((url: string, i: number) => `Foto ${i + 1}: ${url}`).join("\n")}`
+      : "";
+    const allInfo = `No. Calle: ${marker.streetNumber || ""}\nPoste: ${marker.poste || ""}\nLum: ${marker.lum || ""}\nMarca: ${marker.marca || ""}\nAcción: ${marker.accion || ""}\nObservaciones: ${marker.observaciones || ""}\nFecha: ${marker.fecha || ""}${photoInfo ? `\n${photoInfo}` : ""}`;
     return `\n    <Placemark>\n      <name>${marker.title}</name>\n      <description>${allInfo}</description>\n      <Point>\n        <coordinates>${marker.longitude},${marker.latitude},0</coordinates>\n      </Point>\n    </Placemark>`;
   }).join("\n");
   const kmlContent = kmlHeader + placemarks + kmlFooter;
@@ -69,7 +72,10 @@ export async function exportMarkersToKMZ(markers: any[], filename: string) {
     const kmlHeader = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>Marcadores</name>`;
     const kmlFooter = `\n  </Document>\n</kml>\n`;
     const placemarks = markers.map(marker => {
-      const allInfo = `No. Calle: ${marker.streetNumber || ""}\nPoste: ${marker.poste || ""}\nLum: ${marker.lum || ""}\nMarca: ${marker.marca || ""}\nAcción: ${marker.accion || ""}\nObservaciones: ${marker.observaciones || ""}\nFecha: ${marker.fecha || ""}`;
+      const photoInfo = marker.photos && marker.photos.length > 0
+        ? `Fotos:\n${marker.photos.map((url: string, i: number) => `Foto ${i + 1}: ${url}`).join("\n")}`
+        : "";
+      const allInfo = `No. Calle: ${marker.streetNumber || ""}\nPoste: ${marker.poste || ""}\nLum: ${marker.lum || ""}\nMarca: ${marker.marca || ""}\nAcción: ${marker.accion || ""}\nObservaciones: ${marker.observaciones || ""}\nFecha: ${marker.fecha || ""}${photoInfo ? `\n${photoInfo}` : ""}`;
       return `\n    <Placemark>\n      <name>${marker.title}</name>\n      <description>${allInfo}</description>\n      <Point>\n        <coordinates>${marker.longitude},${marker.latitude},0</coordinates>\n      </Point>\n    </Placemark>`;
     }).join("\n");
     const kmlContent = kmlHeader + placemarks + kmlFooter;
