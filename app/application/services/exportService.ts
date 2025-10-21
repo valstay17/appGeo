@@ -1,11 +1,12 @@
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import JSZip from 'jszip';
+import type { Marker } from '../../domain/entities/Marker';
 
 // Exportar SHP real usando el backend
-export async function exportMarkersToSHPBackend(markers: any[], filename: string) {
+export async function exportMarkersToSHPBackend(markers: Marker[], filename: string) {
   try {
-    const response = await fetch('http://192.168.1.42:3000/export-shapefile', {
+    const response = await fetch('http://192.168.1.58:3000/export-shapefile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ markers }),
@@ -26,7 +27,7 @@ export async function exportMarkersToSHPBackend(markers: any[], filename: string
   }
 }
 
-export async function exportMarkersToCSV(markers: any[], filename: string) {
+export async function exportMarkersToCSV(markers: Marker[], filename: string) {
   const headers = [
     "id", "latitude", "longitude", "title", "photos", "streetNumber", "poste", "lum", "marca", "accion", "observaciones"
   ];
@@ -52,14 +53,14 @@ export async function exportMarkersToCSV(markers: any[], filename: string) {
   await Sharing.shareAsync(fileUri, { mimeType: "text/csv" });
 }
 
-export async function exportMarkersToKML(markers: any[], filename: string) {
+export async function exportMarkersToKML(markers: Marker[], filename: string) {
   const kmlHeader = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>Marcadores</name>`;
   const kmlFooter = `\n  </Document>\n</kml>\n`;
   const placemarks = markers.map(marker => {
     const photoInfo = marker.photos && marker.photos.length > 0
       ? `Fotos:\n${marker.photos.map((url: string, i: number) => `Foto ${i + 1}: ${url}`).join("\n")}`
       : "";
-    return `    <Placemark>\n      <name>${marker.title}</name>\n      <description>${photoInfo}</description>\n      <Point>\n        <coordinates>${marker.longitude},${marker.latitude},0</coordinates>\n      </Point>\n    </Placemark>`;
+    return `    <Placemark>\n      <name>${marker.title}</name>\n      <description>No. Calle: ${marker.streetNumber || ""}\nPoste: ${marker.poste || ""}\nLum: ${marker.lum || ""}\nMarca: ${marker.marca || ""}\nAcción: ${marker.accion || ""}\nObservaciones: ${marker.observaciones || ""}\nFecha: ${marker.fecha || ""}${photoInfo ? `\n${photoInfo}` : ""}</description>\n      <Point>\n        <coordinates>${marker.longitude},${marker.latitude},0</coordinates>\n      </Point>\n    </Placemark>`;
   });
   const kmlContent = kmlHeader + "\n" + placemarks.join("\n") + kmlFooter;
   const fileUri = FileSystem.documentDirectory + `${filename}.kml`;
@@ -67,7 +68,7 @@ export async function exportMarkersToKML(markers: any[], filename: string) {
   await Sharing.shareAsync(fileUri, { mimeType: "application/vnd.google-earth.kml+xml" });
 }
 
-export async function exportMarkersToKMZ(markers: any[], filename: string) {
+export async function exportMarkersToKMZ(markers: Marker[], filename: string) {
   try {
     const kmlHeader = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>Marcadores</name>`;
     const kmlFooter = `\n  </Document>\n</kml>\n`;

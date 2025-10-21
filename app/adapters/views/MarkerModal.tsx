@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from "react";
 import { Alert, Image, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import DropDownPicker from 'react-native-dropdown-picker';
+import { uriToDataUrl } from '../../application/services/mediaService';
 import { Marker } from "../../domain/entities/Marker";
 
 interface MarkerModalProps {
@@ -81,7 +82,15 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
     const cancelled = (res as any)?.canceled ?? (res as any)?.cancelled;
     const uri = (res as any)?.assets?.[0]?.uri ?? (res as any)?.uri;
     if (cancelled || !uri) return;
-    setSelectedPhotos(s => [...s, uri]);
+    try {
+      const dataUrl = await uriToDataUrl(uri, { maxWidth: 1024, compress: 0.8 });
+      // log minimal info: length and a small snippet to verify conversion
+      console.log('Converted picked image to base64', { length: dataUrl.length, snippet: dataUrl.slice(0, 80) });
+      setSelectedPhotos(s => [...s, dataUrl]);
+    } catch (err) {
+      console.warn('Error converting picked image to base64, saving original uri', err);
+      setSelectedPhotos(s => [...s, uri]);
+    }
   };
 
   const takePhoto = async () => {
@@ -101,7 +110,15 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
     const cancelled = (res as any)?.canceled ?? (res as any)?.cancelled;
     const uri = (res as any)?.assets?.[0]?.uri ?? (res as any)?.uri;
     if (cancelled || !uri) return;
-    setSelectedPhotos(s => [...s, uri]);
+    try {
+      const dataUrl = await uriToDataUrl(uri, { maxWidth: 1024, compress: 0.8 });
+      // log minimal info: length and a small snippet to verify conversion
+      console.log('Converted taken photo to base64', { length: dataUrl.length, snippet: dataUrl.slice(0, 80) });
+      setSelectedPhotos(s => [...s, dataUrl]);
+    } catch (err) {
+      console.warn('Error converting taken photo to base64, saving original uri', err);
+      setSelectedPhotos(s => [...s, uri]);
+    }
   };
   
   const removePhoto = (uri: string) => {

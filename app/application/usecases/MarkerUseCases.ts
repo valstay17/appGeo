@@ -4,8 +4,10 @@ import { MarkerRepository } from "../../domain/repositories/MarkerRepository";
 export class MarkerUseCases {
   constructor(private repo: MarkerRepository) {}
 
-  getAllMarkers() {
-    return this.repo.getAll();
+  async getAllMarkers() {
+    const data = await this.repo.getAll();
+    console.log("Datos recibidos en UseCases:", data);
+    return data;
   }
 
   addMarker(marker: Marker) {

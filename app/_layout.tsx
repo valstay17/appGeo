@@ -1,16 +1,180 @@
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { Dimensions, Image, Modal, Platform, SafeAreaView, StatusBar, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Dimensions, Image, Modal, Platform, SafeAreaView, StatusBar, Text, TextInput, TouchableOpacity, View } from "react-native";
+import DropDownPicker from 'react-native-dropdown-picker';
+import { exportMarkersToCSV, exportMarkersToKML, exportMarkersToKMZ, exportMarkersToSHPBackend } from "./application/services/exportService";
+import { importMarkersFromCsvUri } from "./application/services/importService";
+import { MarkersProvider, useMarkers } from "./infrastructure/context/MarkersContext";
 
 const { width, height } = Dimensions.get("window");
 const HEADER_HEIGHT = Math.max(50, Math.min(height * 0.35, width * 0.35));
 
 function LayoutContent() {
+  const ctrl = useMarkers();
+  const { markers } = ctrl;
+  const [importing, setImporting] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [filename, setFilename] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   });
+
+  const [importVisible, setImportVisible] = useState(false);
+  const [exportVisible, setExportVisible] = useState(false);
+  const [exportValue, setExportValue] = useState(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportItems, setExportItems] = useState([
+    { label: "Exportar a CSV", value: "csv"},
+    { label: "Exportar a KML", value: "kml"},
+    { label: "Exportar a KMZ", value: "kmz"},
+    { label: "Exportar a SHP", value: "shp"}
+  ]);
+  const [templateVisible, setTemplateVisible] = useState(false);  
+  const [templateName, setTemplateName] = useState("");
+
+
+  const handleExportSelection = async (value: string) => {
+    if(!value) return;
+
+    if (!markers || markers.length === 0) {
+      Alert.alert("Sin marcadores.", "No ingresaste marcadores.");
+      setExportVisible(false);
+      return;
+    }
+    
+    setExportOpen(false);
+    setExportValue(null);
+
+    switch(value) {
+      case "csv":
+        await exportMarkersToCSV(markers, filename);
+        break;
+      case "kml":
+        await exportMarkersToKML(markers, filename);
+        break;
+      case "kmz":
+        await exportMarkersToKMZ(markers, filename);
+        break;
+      case "shp":
+        await exportMarkersToSHPBackend(markers, filename);
+        break;
+      default:
+        console.warn("Formato de exportación no soportado:", value);
+        break;
+    }
+
+  };
+
+  const handleImportPress = async () => {
+    try {
+      setImporting(true);
+      const DocumentPicker = require('expo-document-picker');
+
+      // some versions expose getDocumentAsync, others pickDocument
+      let res: any;
+      if (DocumentPicker.getDocumentAsync) {
+        res = await DocumentPicker.getDocumentAsync({ type: 'text/*', copyToCacheDirectory: true });
+      } else if (DocumentPicker.pickDocument) {
+        res = await DocumentPicker.pickDocument({ type: 'text/*', copyToCacheDirectory: true });
+      } else {
+        throw new Error('Document picker API no disponible en esta versión');
+      }
+
+      // Expo returns { type: 'success'|'cancel', uri } or newer { assets: [{ uri, name, fileName }] }
+      if (!res || (res.type && res.type !== 'success')) return;
+
+      // extract possible file name and uri from various picker shapes
+      const extractName = (r: any): string | undefined => {
+        if (!r) return undefined;
+        if (typeof r === 'string') return r.split(/[/\\]/).pop();
+        if (r.name) return r.name;
+        if (r.fileName) return r.fileName;
+        if (r.file) return r.file.name;
+        if (r.assets && Array.isArray(r.assets) && r.assets.length > 0) {
+          const a = r.assets[0];
+          if (a.name) return a.name;
+          if (a.fileName) return a.fileName;
+        }
+        return undefined;
+      };
+
+      const extractUri = (r: any): string | undefined => {
+        if (!r) return undefined;
+        if (typeof r === 'string') return r;
+        if (r.uri) return r.uri;
+        if (r.fileUri) return r.fileUri;
+        if (r.localUri) return r.localUri;
+        if (r.assets && Array.isArray(r.assets) && r.assets.length > 0) return r.assets[0].uri;
+        return undefined;
+      };
+
+      const pickedName = extractName(res);
+      const uri = extractUri(res);
+      if (!uri) return;
+
+      // update filename input with the picked file basename (without extension)
+      if (pickedName) {
+        const base = pickedName.replace(/\.[^.]+$/, '');
+        setFilename(base);
+      } else {
+        // fallback: try to derive from uri
+        const parts = uri.split(/[/\\]/);
+        const last = parts[parts.length - 1];
+        if (last) setFilename(last.replace(/\.[^.]+$/, ''));
+      }
+
+      console.log('Picker result:', res);
+      const { markers: imported, errors } = await importMarkersFromCsvUri(res);
+      if (errors && errors.length) {
+        Alert.alert('Errores al parsear CSV', errors.join('\n'));
+      }
+      for (const m of imported) {
+        const { id, photos, ...rest } = m as any;
+        try {
+          await ctrl.addMarker(rest as any, photos || []);
+        } catch (err) {
+          console.error('Error al agregar marcador importado:', err);
+        }
+      }
+      Alert.alert('Importación completa', `Se importaron ${imported.length} marcadores.`);
+    } catch (err: any) {
+      console.error('Import error:', err);
+      Alert.alert('Error', err?.message || String(err) + '\nInstala expo-document-picker si quieres seleccionar archivos.');
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  const handleClearMarkers = async () => {
+    try {
+      // Prefer clearSessionMarkers if controller exposes it (non-destructive for backend)
+      if (typeof (ctrl as any).clearSessionMarkers === 'function') {
+        (ctrl as any).clearSessionMarkers();
+      } else if (Array.isArray(ctrl.markers) && ctrl.markers.length) {
+        // Fallback: remove one by one (this will also attempt backend removal)
+        for (const m of ctrl.markers.slice()) {
+          try {
+            // removeMarker might be async; await to avoid racing
+            if (typeof ctrl.removeMarker === 'function') await ctrl.removeMarker((m as any).id);
+          } catch (err) {
+            console.error('Error removing marker during clear fallback:', err);
+          }
+        }
+      } else {
+        // nothing to do
+      }
+      Alert.alert('Listo', 'Marcadores ocultos/limpiados.');
+      // Reset filename to default date-based value
+      const d = new Date();
+      const defaultName = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      setFilename(defaultName);
+    } catch (err) {
+      console.error('Error limpiando marcadores:', err);
+      Alert.alert('Error', 'No se pudieron limpiar los marcadores.');
+    } finally {
+      setMenuVisible(false);
+    }
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#ffffffff" }}>
@@ -59,21 +223,81 @@ function LayoutContent() {
         >
           <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.3)" }}>
             <View style={{ backgroundColor: "white", padding: 20, borderRadius: 10, minWidth: 200 }}>
-              <Text style={{ fontWeight: "bold", marginBottom: 8 }}>Nombre del archivo:</Text>
+              <Text style={{ fontWeight: "bold", marginBottom: 7 }}>Nombre del archivo:</Text>
               <TextInput
                 value={filename}
                 onChangeText={setFilename}
                 placeholder="Ej: 2025-09-24"
-                style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 6, padding: 6, marginBottom: 15 }}
+                style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 6, marginBottom: 12 }}
                 autoCapitalize="none"
               />
-              {/* Los botones de exportación deben recibir los marcadores por props desde el controlador si los necesitas aquí */}
-              <TouchableOpacity onPress={() => setMenuVisible(false)} style={{ marginBottom: 15 }}>
-                <Text style={{ fontSize: 18 }}>Login</Text>
+              
+              <TouchableOpacity onPress={() => setExportVisible((v) => !v)} style={{ marginBottom: 12 }}>
+                <Text style={{fontWeight: "bold", fontSize: 18, color: "#8a0d09ff"}}>Exportar</Text>
               </TouchableOpacity>
-              {/* ...otros botones... */}
+
+              {exportVisible && (
+                <View style= {{ zIndex: 1 }}>
+                  <DropDownPicker
+                    open={exportOpen}
+                    value={exportValue}
+                    items={exportItems}
+                    setOpen={setExportOpen}
+                    setValue={(callback) => {
+                      const result = typeof callback === "function" ? callback(exportValue) : callback;
+                      setExportValue(result as any);
+                      handleExportSelection(result as any);
+                    }}
+                    setItems={setExportItems}
+                    placeholder="Seleccione formato"
+                    dropDownContainerStyle={{ maxHeight: 200 }}
+                    listMode={Platform.OS === "android" ? "SCROLLVIEW" : "FLATLIST"}
+                    style={{ borderColor: '#ccc', marginBottom: 8 }}
+                  />
+                </View>
+              )}
+
+              <TouchableOpacity onPress={handleImportPress} disabled={importing} style={{ marginBottom: 12 }}>
+                <Text style={{fontWeight: "bold", fontSize: 18, color: "#8a0d09ff" }}>{importing ? 'Importando...' : 'Importar'}</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity onPress={handleClearMarkers} style={{ marginBottom: 12 }}>
+                <Text style={{fontWeight: "bold", fontSize: 18, color: "#8a0d09ff" }}>Limpiar</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => {setMenuVisible(true); setTemplateVisible(true); }} style={{ marginBottom: 12 }}>
+                <Text style={{fontWeight: "bold", fontSize: 18, color: "#8a0d09ff" }}>Plantilla</Text>
+              </TouchableOpacity>
+
+              {templateVisible && (
+                <View style={{ zIndex: 2 }}>
+                  <Text style={{ fontWeight: 'bold', marginBottom: 4 }}>Nombre del responsable:</Text>
+                  <TextInput
+                    value={templateName}
+                    onChangeText={setTemplateName}
+                    placeholder="Nombre completo"
+                    style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 6, padding: 6, marginBottom: 8 }}
+                    autoCapitalize="words"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+                    <TouchableOpacity onPress={() => { setTemplateVisible(false); setTemplateName(''); }} style={{ marginRight: 12 }}>
+                      <Text style={{ color: '#888' }}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => {
+                      const name = (templateName || '').trim();
+                      if (!name) { Alert.alert('Nombre requerido', 'Ingresa el nombre del responsable.'); return; }
+                      Alert.alert('Responsable registrado', `Responsable: ${name}`);
+                      setTemplateVisible(false);
+                      setMenuVisible(false);
+                    }}>
+                      <Text style={{ color: '#888' }}>Aceptar</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+              
               <TouchableOpacity onPress={() => setMenuVisible(false)}>
-                <Text style={{ fontSize: 18, color: "#8a0d09ff" }}>Cerrar</Text>
+                <Text style={{fontWeight: "bold", fontSize: 18, color: "#8a0d09ff" }}>Cerrar</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -92,4 +316,10 @@ function LayoutContent() {
   );
 }
 
-export default LayoutContent;
+export default function Layout() {
+  return (
+    <MarkersProvider>
+      <LayoutContent />
+    </MarkersProvider>
+  );
+}

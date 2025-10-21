@@ -115,12 +115,18 @@ export function useMarkersController() {
 
   const toggleUserLocation = () => setShowUserLocation((p) => !p);
 
+  const clearSessionMarkers = () => {
+    // Solo borra los marcadores visibles en esta sesión (no toca el backend)
+    setSessionMarkers([]);
+  };
+
   return {
     markers: sessionMarkers,
     loading,
     addMarker,
     updateMarker,
     removeMarker,
+    clearSessionMarkers,
     showUserLocation,
     toggleUserLocation,
   };
