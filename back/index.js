@@ -130,5 +130,5 @@ app.put("/marcadores/:id", async (req, res) => {
   res.json(marcadorActualizado);
 });
 
-//app.listen(3000, "0.0.0.0", () => console.log("http://0.0.0.0:3000"));
-app.listen(3000, "0.0.0.0", () => console.log("http://192.168.100.170:3000"));
+app.listen(3000, "0.0.0.0", () => console.log("http://0.0.0.0:3000"));
+//app.listen(3000, "0.0.0.0", () => console.log("http://192.168.100.170:3000"));

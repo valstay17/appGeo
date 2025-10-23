@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "appGeo",
-    "slug": "appGeo",
+    "name": "appgeo",
+    "slug": "appgeo",
+    "owner": "geoalumbrado",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
@@ -17,10 +18,10 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.reactnative.appGeo",
+      "package": "com.geoalumbrado.appgeo",
       "config": {
         "googleMaps": {
-          "apiKey": "AIzaSyCuN-RjcILa1jStJ1sDpN4zNZqbqnfkM2E"
+          "apiKey": "AIzaSyAOc9Va9IpH3eC77L4MmeqiclB3yx_3zNU"
         }
       },
       "permissions": [
@@ -52,7 +53,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "f51a15f4-97ba-4aaf-aee7-ffbc28cb4194"
+        "projectId": "9af47c52-acb3-476f-b3fe-f0abe5e9ab36"
       }
     }
   }
