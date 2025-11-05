@@ -1,5 +1,7 @@
 import * as FileSystem from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { storage } from '../../infrastructure/firebaseConfig';
 
 type ManipulateOptions = {
   maxWidth?: number;
@@ -14,7 +16,7 @@ export const uriToDataUrl = async (
 ): Promise<string> => {
   if (!uri) throw new Error('uri empty');
 
-  // if already data url, return as-is
+  // si ya es un data URL, devolver tal cual
   if (uri.startsWith('data:')) return uri;
 
   let readUri = uri;
@@ -22,7 +24,7 @@ export const uriToDataUrl = async (
   const ext = extMatch ? extMatch[1].toLowerCase() : undefined;
 
   try {
-    // download remote urls first
+  // descargar primero las URLs remotas
     if (uri.startsWith('http://') || uri.startsWith('https://')) {
       const dest = `${FileSystem.cacheDirectory}tmp_dl_${Date.now()}.${ext ?? 'jpg'}`;
       try {
@@ -34,7 +36,7 @@ export const uriToDataUrl = async (
       }
     }
 
-    // copy content:// to cache on Android
+  // copiar content:// al caché en Android
     if (readUri.startsWith('content://')) {
       try {
         const tmp = `${FileSystem.cacheDirectory}tmp_content_${Date.now()}.${ext ?? 'jpg'}`;
@@ -45,17 +47,17 @@ export const uriToDataUrl = async (
       }
     }
 
-    // ensure file:// prefix when appropriate
+  // asegurar el prefijo file:// cuando corresponda
     if (!readUri.startsWith('file://') && !readUri.startsWith('data:') && !readUri.startsWith('http')) {
       if (readUri.startsWith('/')) readUri = `file://${readUri}`;
     }
 
-    // Try using ImageManipulator to resize/compress and return base64 (more efficient)
+  // Intentar usar ImageManipulator para redimensionar/comprimir y retornar base64 (más eficiente)
     try {
       const manipResult = await ImageManipulator.manipulateAsync(
         readUri,
         [
-          // Only resize if options specify
+          // Redimensionar solo si las opciones lo especifican
           ...(options.maxWidth || options.maxHeight ? [{ resize: { width: options.maxWidth, height: options.maxHeight } as any }] : []),
         ],
         { compress: options.compress ?? 0.8, format: options.format ?? ImageManipulator.SaveFormat.JPEG, base64: true }
@@ -71,7 +73,7 @@ export const uriToDataUrl = async (
       console.warn('mediaService: ImageManipulator failed, falling back to readAsStringAsync', manipErr);
     }
 
-    // fallback: read file as base64 directly
+  // alternativa: leer el archivo directamente como base64
     const b64 = await FileSystem.readAsStringAsync(readUri, { encoding: FileSystem.EncodingType.Base64 });
     let mime = 'image/jpeg';
     if (ext === 'png') mime = 'image/png';
@@ -97,4 +99,17 @@ export const uploadBase64ToBackend = async (dataUrl: string, filename: string, e
     throw new Error(`uploadBase64ToBackend failed: ${res.status} ${txt}`);
   }
   return res.json();
+};
+
+export const uploadDataUrlToFirebase = async (dataUrl: string, filename?: string): Promise<string> => {
+  if (!dataUrl || !dataUrl.startsWith('data:')) throw new Error('dataUrl must be a data: URL');
+  // convertir dataUrl a blob mediante fetch
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  const name = filename ?? `upload_${Date.now()}.jpg`;
+  const fileRef = ref(storage, `images/${name}`);
+  // uploadBytes acepta un Blob en entornos RN cuando se usa fetch(...).blob()
+  await uploadBytes(fileRef, blob, { contentType: blob.type || 'application/octet-stream' });
+  const url = await getDownloadURL(fileRef);
+  return url;
 };

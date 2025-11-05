@@ -6,7 +6,8 @@ export class MarkerUseCases {
 
   async getAllMarkers() {
     const data = await this.repo.getAll();
-    console.log("Datos recibidos en UseCases:", data);
+    // eslint-disable-next-line no-console
+    console.log("Datos recibidos en casos de uso:", data);
     return data;
   }
 
@@ -18,7 +19,7 @@ export class MarkerUseCases {
     return this.repo.update(marker);
   }
 
-  removeMarker(id: number) {
+  removeMarker(id: string | number) {
     return this.repo.remove(id);
   }
 }

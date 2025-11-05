@@ -2,7 +2,8 @@ import { Marker } from "../entities/Marker";
 
 export interface MarkerRepository {
   getAll(): Promise<Marker[]>;
-  add(marker: Marker): Promise<void>;
+  // Devolver el marcador creado (con id) cuando sea posible
+  add(marker: Marker): Promise<Marker | void>;
   update(marker: Marker): Promise<void>;
-  remove(id: number): Promise<void>;
+  remove(id: string | number): Promise<void>;
 }

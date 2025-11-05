@@ -10,7 +10,7 @@ interface MarkerModalProps {
   marker: Marker | null;
   onClose: () => void;
   updateMarker: (marker: Marker, photos: string[]) => void;
-  removeMarker: (id: number) => void;
+  removeMarker: (id: string | number) => Promise<void> | void;
 }
 
 export default function MarkerModal({ visible, marker, onClose, updateMarker, removeMarker }: MarkerModalProps) {
@@ -84,11 +84,11 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
     if (cancelled || !uri) return;
     try {
       const dataUrl = await uriToDataUrl(uri, { maxWidth: 1024, compress: 0.8 });
-      // log minimal info: length and a small snippet to verify conversion
-      console.log('Converted picked image to base64', { length: dataUrl.length, snippet: dataUrl.slice(0, 80) });
+      // registrar información mínima: longitud y pequeño fragmento para verificar la conversión
+  // console.log('Imagen seleccionada convertida a base64', { length: dataUrl.length, snippet: dataUrl.slice(0, 80) });
       setSelectedPhotos(s => [...s, dataUrl]);
     } catch (err) {
-      console.warn('Error converting picked image to base64, saving original uri', err);
+      console.warn('Error convirtiendo imagen seleccionada a base64, guardando uri original', err);
       setSelectedPhotos(s => [...s, uri]);
     }
   };
@@ -112,11 +112,11 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
     if (cancelled || !uri) return;
     try {
       const dataUrl = await uriToDataUrl(uri, { maxWidth: 1024, compress: 0.8 });
-      // log minimal info: length and a small snippet to verify conversion
-      console.log('Converted taken photo to base64', { length: dataUrl.length, snippet: dataUrl.slice(0, 80) });
+      // registrar información mínima: longitud y pequeño fragmento para verificar la conversión
+  // console.log('Foto tomada convertida a base64', { length: dataUrl.length, snippet: dataUrl.slice(0, 80) });
       setSelectedPhotos(s => [...s, dataUrl]);
     } catch (err) {
-      console.warn('Error converting taken photo to base64, saving original uri', err);
+      console.warn('Error convirtiendo foto tomada a base64, guardando uri original', err);
       setSelectedPhotos(s => [...s, uri]);
     }
   };

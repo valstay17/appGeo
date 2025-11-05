@@ -9,14 +9,14 @@ interface MapScreenProps {
   markers: Marker[];
   addMarker: (marker: Omit<Marker, "id">, photos: string[]) => Promise<void>;
   updateMarker: (marker: Marker, photos: string[]) => Promise<void>;
-  removeMarker: (id: number) => Promise<void>;
+  removeMarker: (id: string | number) => Promise<void>;
   loading: boolean;
   showUserLocation: boolean;
   toggleUserLocation: () => void;
 }
 
 export default function MapScreen(props: MapScreenProps) {
-  console.log("Props en MapScreen:", props);
+  // console.log("Props en MapScreen:", props); // registro detallado de props eliminado
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedMarker, setSelectedMarker] = useState<Marker | null>(null);
 
@@ -33,6 +33,7 @@ export default function MapScreen(props: MapScreenProps) {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
+        
         <MapViewComponent
           {...props}
           onMarkerPress={openModal}

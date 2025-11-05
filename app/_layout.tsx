@@ -59,7 +59,7 @@ function LayoutContent() {
         await exportMarkersToSHPBackend(markers, filename);
         break;
       default:
-        console.warn("Formato de exportación no soportado:", value);
+    // console.warn("Formato de exportación no soportado:", value);
         break;
     }
 
@@ -70,7 +70,7 @@ function LayoutContent() {
       setImporting(true);
       const DocumentPicker = require('expo-document-picker');
 
-      // some versions expose getDocumentAsync, others pickDocument
+  // algunas versiones exponen getDocumentAsync, otras pickDocument
       let res: any;
       if (DocumentPicker.getDocumentAsync) {
         res = await DocumentPicker.getDocumentAsync({ type: 'text/*', copyToCacheDirectory: true });
@@ -80,10 +80,10 @@ function LayoutContent() {
         throw new Error('Document picker API no disponible en esta versión');
       }
 
-      // Expo returns { type: 'success'|'cancel', uri } or newer { assets: [{ uri, name, fileName }] }
+  // Expo devuelve { type: 'success'|'cancel', uri } o en versiones nuevas { assets: [{ uri, name, fileName }] }
       if (!res || (res.type && res.type !== 'success')) return;
 
-      // extract possible file name and uri from various picker shapes
+  // extraer posible nombre de archivo y uri de las distintas formas que puede devolver el picker
       const extractName = (r: any): string | undefined => {
         if (!r) return undefined;
         if (typeof r === 'string') return r.split(/[/\\]/).pop();
@@ -112,18 +112,18 @@ function LayoutContent() {
       const uri = extractUri(res);
       if (!uri) return;
 
-      // update filename input with the picked file basename (without extension)
+  // actualizar el input filename con el nombre base del archivo seleccionado (sin extensión)
       if (pickedName) {
         const base = pickedName.replace(/\.[^.]+$/, '');
         setFilename(base);
       } else {
-        // fallback: try to derive from uri
+  // fallback: intentar derivar del uri
         const parts = uri.split(/[/\\]/);
         const last = parts[parts.length - 1];
         if (last) setFilename(last.replace(/\.[^.]+$/, ''));
       }
 
-      console.log('Picker result:', res);
+    // console.log('Picker result:', res); // removed temporary picker debug log
       const { markers: imported, errors } = await importMarkersFromCsvUri(res);
       if (errors && errors.length) {
         Alert.alert('Errores al parsear CSV', errors.join('\n'));
@@ -147,21 +147,21 @@ function LayoutContent() {
 
   const handleClearMarkers = async () => {
     try {
-      // Prefer clearSessionMarkers if controller exposes it (non-destructive for backend)
+      // Preferir clearSessionMarkers si el controlador lo expone (no destructivo para el backend)
       if (typeof (ctrl as any).clearSessionMarkers === 'function') {
         (ctrl as any).clearSessionMarkers();
       } else if (Array.isArray(ctrl.markers) && ctrl.markers.length) {
-        // Fallback: remove one by one (this will also attempt backend removal)
+        // Alternativa: eliminar uno por uno (esto también intentará eliminar en el backend)
         for (const m of ctrl.markers.slice()) {
           try {
-            // removeMarker might be async; await to avoid racing
+            // removeMarker puede ser asíncrono; await para evitar condiciones de carrera
             if (typeof ctrl.removeMarker === 'function') await ctrl.removeMarker((m as any).id);
           } catch (err) {
-            console.error('Error removing marker during clear fallback:', err);
+            console.error('Error al eliminar marcador durante el clear fallback:', err);
           }
         }
       } else {
-        // nothing to do
+        // nada que hacer
       }
       Alert.alert('Listo', 'Marcadores ocultos/limpiados.');
       // Reset filename to default date-based value
@@ -283,10 +283,17 @@ function LayoutContent() {
                     <TouchableOpacity onPress={() => { setTemplateVisible(false); setTemplateName(''); }} style={{ marginRight: 12 }}>
                       <Text style={{ color: '#888' }}>Cancelar</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => {
+                    <TouchableOpacity onPress={async () => {
                       const name = (templateName || '').trim();
                       if (!name) { Alert.alert('Nombre requerido', 'Ingresa el nombre del responsable.'); return; }
-                      Alert.alert('Responsable registrado', `Responsable: ${name}`);
+                      try {
+                        // Export current markers including the responsible name at the top of the CSV
+                        await exportMarkersToCSV(markers || [], filename, name);
+                        Alert.alert('Exportado', `Se generó el archivo con responsable: ${name}`);
+                      } catch (e: any) {
+                        console.error('Error exportando con plantilla:', e);
+                        Alert.alert('Error', e?.message || String(e));
+                      }
                       setTemplateVisible(false);
                       setMenuVisible(false);
                     }}>

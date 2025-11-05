@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Dimensions, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import MapView, { Marker as MapMarker, MapPressEvent } from "react-native-maps";
 import { Marker } from "../../domain/entities/Marker";
@@ -54,7 +54,71 @@ export default function MapViewComponent({
   };
 
   //log para ver si makers esta vacio 
-  console.log("Markers en MapViewComponent:", markers);
+  // console.log("Markers en MapViewComponent:", markers); // removed verbose markers log
+
+  // Resumen de depuración y deduplicar marcadores por id (mantener la última ocurrencia)
+  // Hacer esto fuera del JSX para mantener simple la lógica de render y evitar expresiones complejas.
+  try {
+    // eslint-disable-next-line no-console
+    console.log('Map markers count', markers.length, markers.map((m, i) => `${i}:${String(m.id)}`).join(', '));
+  } catch (e) {
+    // ignorar
+  }
+
+  const uniqueMarkersMap: Map<string, Marker> = new Map();
+    for (const m of markers) {
+    try {
+      uniqueMarkersMap.set(String(m.id), m);
+    } catch (e) {
+      // ignorar marcador malformado
+    }
+  }
+  const uniqueMarkers = Array.from(uniqueMarkersMap.values());
+
+  // Mantener una referencia a MapView para poder centrar/ajustar la vista cuando cambien los marcadores
+  const mapRef = useRef<any>(null);
+
+  useEffect(() => {
+    try {
+      if (!mapRef.current) return;
+      if (!uniqueMarkers || uniqueMarkers.length === 0) return;
+
+      const coords = uniqueMarkers.map((m) => ({ latitude: Number(m.latitude), longitude: Number(m.longitude) }));
+      if (coords.length === 1) {
+        const c = coords[0];
+  // Centrar el mapa en el marcador SIN cambiar el nivel de zoom actual.
+  // Preferir animateCamera (mantiene el zoom), alternativa a animateToCoordinate o animateToRegion.
+        try {
+          if (mapRef.current && typeof mapRef.current.animateCamera === 'function') {
+            mapRef.current.animateCamera({ center: { latitude: c.latitude, longitude: c.longitude } }, { duration: 400 });
+          } else if (mapRef.current && typeof mapRef.current.animateToCoordinate === 'function') {
+            // Algunas versiones exponen animateToCoordinate
+            mapRef.current.animateToCoordinate({ latitude: c.latitude, longitude: c.longitude }, 400);
+          } else if (mapRef.current && typeof mapRef.current.animateToRegion === 'function') {
+            // Último recurso: animateToRegion con deltas por defecto (mantiene un zoom similar)
+            mapRef.current.animateToRegion(
+              {
+                latitude: c.latitude,
+                longitude: c.longitude,
+                latitudeDelta: 0.05,
+                longitudeDelta: 0.05,
+              },
+              400
+            );
+          }
+        } catch (e) {
+          // ignorar
+        }
+      } else {
+        mapRef.current.fitToCoordinates(coords, {
+          edgePadding: { top: 100, right: 50, bottom: 150, left: 50 },
+          animated: true,
+        });
+      }
+    } catch (e) {
+  // ignorar errores de fit/animate en depuración
+    }
+  }, [uniqueMarkers]);
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
@@ -62,6 +126,7 @@ export default function MapViewComponent({
         <MapView
           style={{ flex: 1 }}
           provider="google"
+          ref={mapRef}
           initialRegion={{
             latitude: 19.4326,
             longitude: -99.1332,
@@ -71,7 +136,7 @@ export default function MapViewComponent({
           onPress={handlePress}
           showsUserLocation={showUserLocation}
         >
-          {markers.map((marker) => {
+          {uniqueMarkers.map((marker) => {
             let emoji = "⭐";
             switch (marker.lum) {
               case "led_100w":
@@ -95,12 +160,23 @@ export default function MapViewComponent({
               default:
                 emoji = "⭐";
             }
+            // Asegurar que las coordenadas sean números (el backend puede devolver strings)
+            // Asegurar que las coordenadas sean números (el backend puede devolver strings)
+            const lat = Number((marker as any).latitude);
+            const lng = Number((marker as any).longitude);
+            // Registro ligero de render para ayudar a depurar qué marcadores se muestran realmente
+            try {
+              // eslint-disable-next-line no-console
+              console.log('Rendering marker', String(marker.id), lat, lng);
+            } catch (e) {
+              // ignorar
+            }
             return (
               <MapMarker
-                key={marker.id}
-                coordinate={marker}
+                key={String(marker.id)}
+                coordinate={{ latitude: lat, longitude: lng }}
                 title={marker.title}
-                description={`Toca para ver información - Lat: ${marker.latitude.toFixed(4)}, Lng: ${marker.longitude.toFixed(4)}`}
+                description={`Toca para ver información - Lat: ${lat?.toFixed?.(4) ?? lat}, Lng: ${lng?.toFixed?.(4) ?? lng}`}
                 onPress={() => onMarkerPress(marker)}
               >
                 <Text style={{ fontSize: 32 }}>{emoji}</Text>

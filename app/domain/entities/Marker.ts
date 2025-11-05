@@ -1,5 +1,6 @@
 export type Marker = {
-  id: number;
+  // Los ids de Firestore son strings; algunos ids locales/temporales son numéricos. Aceptar ambos.
+  id: string | number;
   latitude: number;
   longitude: number;
   title: string;
