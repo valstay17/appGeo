@@ -17,13 +17,13 @@ model Marcador {
   id            Int      @id @default(autoincrement())
   latitude      Float
   longitude     Float
-  title         String
-  photos        String?  
+  title         String?
+  photos        Json?
   streetNumber  String?
   poste         String?
   lum           String?
   marca         String?
   accion        String?
-  observaciones String?
+  observaciones String?  @db.Text
   fecha         DateTime @default(now())
 }

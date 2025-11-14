@@ -73,9 +73,9 @@ function LayoutContent() {
   // algunas versiones exponen getDocumentAsync, otras pickDocument
       let res: any;
       if (DocumentPicker.getDocumentAsync) {
-        res = await DocumentPicker.getDocumentAsync({ type: 'text/*', copyToCacheDirectory: true });
+        res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
       } else if (DocumentPicker.pickDocument) {
-        res = await DocumentPicker.pickDocument({ type: 'text/*', copyToCacheDirectory: true });
+        res = await DocumentPicker.pickDocument({ type: '*/*', copyToCacheDirectory: true });
       } else {
         throw new Error('Document picker API no disponible en esta versión');
       }
@@ -123,10 +123,9 @@ function LayoutContent() {
         if (last) setFilename(last.replace(/\.[^.]+$/, ''));
       }
 
-    // console.log('Picker result:', res); // removed temporary picker debug log
       const { markers: imported, errors } = await importMarkersFromCsvUri(res);
       if (errors && errors.length) {
-        Alert.alert('Errores al parsear CSV', errors.join('\n'));
+        Alert.alert('Errores al importar', errors.join('\n'));
       }
       for (const m of imported) {
         const { id, photos, ...rest } = m as any;
@@ -151,7 +150,7 @@ function LayoutContent() {
       if (typeof (ctrl as any).clearSessionMarkers === 'function') {
         (ctrl as any).clearSessionMarkers();
       } else if (Array.isArray(ctrl.markers) && ctrl.markers.length) {
-        // Alternativa: eliminar uno por uno (esto también intentará eliminar en el backend)
+        // Alternativa: eliminar uno por uno 
         for (const m of ctrl.markers.slice()) {
           try {
             // removeMarker puede ser asíncrono; await para evitar condiciones de carrera
@@ -161,7 +160,6 @@ function LayoutContent() {
           }
         }
       } else {
-        // nada que hacer
       }
       Alert.alert('Listo', 'Marcadores ocultos/limpiados.');
       // Reset filename to default date-based value

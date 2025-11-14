@@ -2,13 +2,26 @@ const express = require("express");
 const { PrismaClient } = require("@prisma/client");
 const cors = require("cors");
 const shpwrite = require('shp-write');
-const initFirebase = require('./firebase-admin-init');
-const admin = initFirebase();
+const fs = require('fs');
+const path = require('path');
+let shpParse = null; // cargaremos shpjs bajo demanda
 
 const app = express();
 const prisma = new PrismaClient();
 
 app.use(cors());
+
+// Warm-up: conectar a la DB al iniciar el servidor para evitar la latencia del primer query
+(async () => {
+  try {
+    await prisma.$connect();
+    // ping simple para calentar el pool/engine
+    await prisma.$queryRaw`SELECT 1`;
+    console.log('[DB] Conectada y lista');
+  } catch (e) {
+    console.error('[DB] Error al conectar en el arranque:', e && e.message ? e.message : e);
+  }
+})();
 
 // DEBUG: registrador de peticiones (temporal) - registra método, ruta y cabeceras principales
 app.use((req, res, next) => {
@@ -23,6 +36,12 @@ app.use((req, res, next) => {
 
 // Permitir payloads JSON grandes para uploads base64 desde el cliente
 app.use(express.json({ limit: '20mb' }));
+
+// Servir archivos estáticos desde la carpeta uploads
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Healthcheck simple
+app.get('/health', (req, res) => res.json({ ok: true }));
 
 app.post('/export-shapefile', async (req, res) => {
   try {
@@ -67,13 +86,18 @@ app.post('/export-shapefile', async (req, res) => {
 
 // Endpoint para consultar todos los marcadores
 app.get("/marcadores", async (req, res) => {
-  const marcadores = await prisma.marcador.findMany();
-  // Asegura que photos se envía como arreglo
-  const marcadoresConFotos = marcadores.map(m => ({
-    ...m,
-    photos: m.photos ? JSON.parse(m.photos) : []
-  }));
-  res.json(marcadoresConFotos);
+  try {
+    const marcadores = await prisma.marcador.findMany();
+    // Asegura que photos se envía como arreglo (columna JSON en MySQL)
+    const marcadoresConFotos = marcadores.map(m => ({
+      ...m,
+      photos: Array.isArray(m.photos) ? m.photos : (m.photos ?? [])
+    }));
+    res.json(marcadoresConFotos);
+  } catch (e) {
+    console.error('GET /marcadores error', e && e.message);
+    res.status(500).json({ error: 'Error al listar marcadores' });
+  }
 });
 
 // Endpoint para crear un marcador
@@ -93,22 +117,34 @@ app.post("/marcadores", async (req, res) => {
     fecha
   } = req.body;
 
-  const nuevoMarcador = await prisma.marcador.create({
-    data: {
-      latitude,
-      longitude,
-      title,
-      photos: photos ? JSON.stringify(photos) : null,
-      streetNumber,
-      poste,
-      lum,
-      marca,
-      accion,
-      observaciones,
-      fecha: fecha ? new Date(fecha) : new Date()
+  try {
+    // Validación básica
+    if (latitude === undefined || longitude === undefined) {
+      console.error('POST /marcadores: latitude o longitude faltantes');
+      return res.status(400).json({ error: 'latitude y longitude son requeridos' });
     }
-  });
-  res.json(nuevoMarcador);
+
+    const nuevoMarcador = await prisma.marcador.create({
+      data: {
+        latitude: Number(latitude),
+        longitude: Number(longitude),
+        title: title || '',
+        photos: Array.isArray(photos) ? photos : (photos ?? []),
+        streetNumber: streetNumber || null,
+        poste: poste || null,
+        lum: lum || null,
+        marca: marca || null,
+        accion: accion || null,
+        observaciones: observaciones || null,
+        fecha: fecha ? new Date(fecha) : new Date()
+      }
+    });
+    res.json(nuevoMarcador);
+  } catch (e) {
+    console.error('POST /marcadores error completo:', e);
+    console.error('Stack:', e && e.stack);
+    res.status(500).json({ error: 'Error al crear marcador', details: e && e.message });
+  }
 });
 
 // Actualizar marcador por id
@@ -129,177 +165,197 @@ app.put("/marcadores/:id", async (req, res) => {
     fecha
   } = req.body;
 
-  const marcadorActualizado = await prisma.marcador.update({
-    where: { id: Number(id) },
-    data: {
-      latitude,
-      longitude,
-      title,
-      photos: photos ? JSON.stringify(photos) : null,
-      streetNumber,
-      poste,
-      lum,
-      marca,
-      accion,
-      observaciones,
-      fecha : fecha ? new Date(fecha) : new Date()
-    }
-  });
-  res.json(marcadorActualizado);
-});
-
-app.listen(3000, "0.0.0.0", () => console.log("http://0.0.0.0:3000"));
-//app.listen(3000, "0.0.0.0", () => console.log("http://192.168.100.170:3000"));
-
-// Subir base64/dataURL a Firebase Storage
-app.post('/upload-base64', async (req, res) => {
-  const { filename, content } = req.body;
-  if (!filename || !content) return res.status(400).json({ error: 'filename and content required' });
   try {
-    const bucket = admin.storage().bucket();
-    let base64 = content;
-    let contentType = 'application/octet-stream';
-    const matches = /^data:(.+);base64,(.*)$/.exec(content);
-    if (matches) {
-      contentType = matches[1];
-      base64 = matches[2];
-    }
-    const buffer = Buffer.from(base64, 'base64');
-    const file = bucket.file(filename);
-    await file.save(buffer, { metadata: { contentType } });
-
-  // Preferir hacer público (funciona si la política del bucket lo permite). En caso contrario usar URL firmada.
-    try {
-      await file.makePublic();
-      const publicUrl = `https://storage.googleapis.com/${bucket.name}/${file.name}`;
-      return res.json({ url: publicUrl });
-    } catch (e) {
-  const expires = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 días
-      const [url] = await file.getSignedUrl({ action: 'read', expires });
-      return res.json({ url });
-    }
-  } catch (err) {
-    console.error('upload-base64 error', err);
-    return res.status(500).json({ error: 'upload failed', details: err.message });
-  }
-});
-
-// Guardar marcador en Firestore (admin SDK)
-app.post('/markers', async (req, res) => {
-  const marker = req.body || {};
-  // Basic validation
-  if (marker.latitude == null || marker.longitude == null) {
-    return res.status(400).json({ error: 'marker with latitude and longitude required' });
-  }
-
-  // Map and sanitize expected fields
-  const toNumber = (v) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
-  };
-
-  const mapped = {
-    latitude: toNumber(marker.latitude),
-    longitude: toNumber(marker.longitude),
-    title: typeof marker.title === 'string' ? marker.title.trim() : '',
-    photos: Array.isArray(marker.photos) ? marker.photos.filter(p => typeof p === 'string') : [],
-    streetNumber: marker.streetNumber != null ? String(marker.streetNumber) : null,
-    poste: marker.poste != null ? String(marker.poste) : null,
-    lum: marker.lum != null ? String(marker.lum) : null,
-    marca: marker.marca != null ? String(marker.marca) : null,
-    accion: marker.accion != null ? String(marker.accion) : null,
-    observaciones: marker.observaciones != null ? String(marker.observaciones) : null,
-    fecha: null,
-  };
-
-  // Validate numeric coords
-  if (mapped.latitude === null || mapped.longitude === null) {
-    return res.status(400).json({ error: 'latitude and longitude must be numbers' });
-  }
-
-  // Parse optional fecha
-  if (marker.fecha) {
-    const d = new Date(marker.fecha);
-    if (!isNaN(d.getTime())) mapped.fecha = d;
-  }
-
-  try {
-    const db = admin.firestore();
-    const docData = {
-      ...mapped,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    };
-    const docRef = await db.collection('markers').add(docData);
-    const snap = await docRef.get();
-    return res.json({ id: docRef.id, data: snap.data() });
-  } catch (err) {
-    console.error('markers save error', err);
-    return res.status(500).json({ error: 'failed to save marker', details: err.message });
-  }
-});
-
-// Listar marcadores desde Firestore (admin SDK)
-app.get('/markers', async (req, res) => {
-  try {
-    const db = admin.firestore();
-    const snaps = await db.collection('markers').orderBy('createdAt', 'desc').get();
-    const items = snaps.docs.map((d) => ({ id: d.id, ...d.data() }));
-    return res.json(items);
-  } catch (err) {
-    console.error('markers list error', err);
-    return res.status(500).json({ error: 'failed to list markers', details: err.message });
-  }
-});
-
-// Actualizar un marcador en Firestore (admin SDK)
-app.put('/markers/:id', async (req, res) => {
-  const id = req.params.id;
-  const marker = req.body || {};
-  try {
-    const db = admin.firestore();
-    const docRef = db.collection('markers').doc(String(id));
-    const updateData = {
-      ...marker,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    };
-    await docRef.update(updateData);
-    const snap = await docRef.get();
-    return res.json({ id: snap.id, data: snap.data() });
-  } catch (err) {
-    console.error('markers update error', err);
-    return res.status(500).json({ error: 'failed to update marker', details: err.message });
-  }
-});
-
-// Eliminar un marcador de Firestore (admin SDK)
-app.delete('/markers/:id', async (req, res) => {
-  const id = req.params.id;
-  try {
-    const db = admin.firestore();
-    await db.collection('markers').doc(String(id)).delete();
-    return res.json({ ok: true });
-  } catch (err) {
-    console.error('markers delete error', err);
-    return res.status(500).json({ error: 'failed to delete marker', details: err.message });
-  }
-});
-
-
-
-// DEBUG: listar rutas registradas (temporal)
-try {
-  if (app && app._router && app._router.stack) {
-    console.log('Registered routes:');
-    app._router.stack.forEach((r) => {
-      if (r.route && r.route.path) {
-        const methods = Object.keys(r.route.methods).join(',').toUpperCase();
-        console.log(`${methods} ${r.route.path}`);
+    const marcadorActualizado = await prisma.marcador.update({
+      where: { id: Number(id) },
+      data: {
+        latitude,
+        longitude,
+        title,
+        photos: Array.isArray(photos) ? photos : (photos ?? []),
+        streetNumber,
+        poste,
+        lum,
+        marca,
+        accion,
+        observaciones,
+        fecha : fecha ? new Date(fecha) : new Date()
       }
     });
+    res.json(marcadorActualizado);
+  } catch (e) {
+    console.error('PUT /marcadores error', e && e.message);
+    res.status(500).json({ error: 'Error al actualizar marcador' });
   }
-} catch (e) {
-  console.warn('Could not list routes:', e && e.message);
-}
+});
+
+// Eliminar marcador por id
+app.delete("/marcadores/:id", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await prisma.marcador.delete({ where: { id: Number(id) } });
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('DELETE /marcadores error', e && e.message);
+    // Si no existe, devolver 404 coherente
+    if (e && e.code === 'P2025') {
+      return res.status(404).json({ error: 'Marcador no encontrado' });
+    }
+    return res.status(500).json({ error: 'Error al eliminar marcador' });
+  }
+});
+
+// Endpoint para subir imágenes base64 y guardarlas en el servidor
+app.post('/upload-base64', async (req, res) => {
+  const { filename, content } = req.body;
+  
+  if (!filename || !content) {
+    return res.status(400).json({ error: 'filename y content son requeridos' });
+  }
+
+  try {
+    // Extraer el base64 del data URL si viene en ese formato
+    let base64Data = content;
+    let mimeType = 'image/jpeg';
+    
+    const matches = /^data:(.+);base64,(.*)$/.exec(content);
+    if (matches) {
+      mimeType = matches[1];
+      base64Data = matches[2];
+    }
+
+    // Determinar extensión según mime type
+    let ext = 'jpg';
+    if (mimeType.includes('png')) ext = 'png';
+    else if (mimeType.includes('webp')) ext = 'webp';
+    else if (mimeType.includes('gif')) ext = 'gif';
+
+    // Generar nombre único para el archivo
+    const uniqueFilename = `${Date.now()}_${filename}`.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const finalFilename = uniqueFilename.endsWith(`.${ext}`) ? uniqueFilename : `${uniqueFilename}.${ext}`;
+    
+    // Crear directorio uploads si no existe
+    const uploadsDir = path.join(__dirname, 'uploads');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+
+    // Guardar el archivo
+    const filePath = path.join(uploadsDir, finalFilename);
+    const buffer = Buffer.from(base64Data, 'base64');
+    fs.writeFileSync(filePath, buffer);
+
+  // Devolver la URL para acceder a la imagen, usando el host de la petición
+  const host = req.get('host');
+  const protocol = (req.headers['x-forwarded-proto'] || req.protocol || 'http');
+  const baseUrl = `${protocol}://${host}`;
+  const url = `${baseUrl}/uploads/${finalFilename}`;
+    
+    res.json({ url });
+  } catch (err) {
+    console.error('Error en upload-base64:', err);
+    res.status(500).json({ error: 'Error al guardar la imagen', details: err.message });
+  }
+});
+
+// Importar shapefile ZIP (base64) y devolver markers
+app.post('/import-shp', async (req, res) => {
+  try {
+    const { base64 } = req.body || {};
+    if (!base64) {
+      return res.status(400).json({ error: 'base64 es requerido' });
+    }
+    if (!shpParse) {
+      try {
+        // shpjs necesita 'self' definido (espera entorno de navegador)
+        // Crear polyfill temporal para Node.js
+        if (typeof self === 'undefined') {
+          global.self = global;
+        }
+        // shpjs es un módulo ES, usar import() dinámico
+        const shpModule = await import('shpjs');
+        shpParse = shpModule.default || shpModule;
+      } catch (e) {
+        console.error('No se pudo cargar shpjs en backend:', e && e.message);
+        return res.status(500).json({ error: 'shpjs no disponible en servidor' });
+      }
+    }
+
+    const buf = Buffer.from(base64, 'base64');
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    let geo;
+    try {
+      // shpjs soporta pasar el ArrayBuffer del ZIP
+      geo = await shpParse(ab);
+    } catch (e) {
+      console.error('Error parseando shapefile:', e && e.message);
+      return res.status(400).json({ error: 'Error parseando shapefile', details: e && e.message });
+    }
+
+    const acc = [];
+    const handleFeature = (feat) => {
+      if (!feat || !feat.geometry) return;
+      const g = feat.geometry;
+      if (g.type !== 'Point' || !Array.isArray(g.coordinates)) return;
+      const [lon, lat] = g.coordinates || [];
+      const props = feat.properties || {};
+      const photos = [];
+      if (typeof props.photos === 'string') {
+        photos.push(...String(props.photos).split(';').map((s) => s.trim()).filter(Boolean));
+      } else if (Array.isArray(props.photos)) {
+        photos.push(...props.photos.map(String));
+      }
+      acc.push({
+        id: props.id || Date.now() * -1,
+        latitude: Number(lat),
+        longitude: Number(lon),
+        title: props.title || props.name || '',
+        photos,
+        streetNumber: props.streetNumber || props.calle || '',
+        poste: props.poste || '',
+        lum: props.lum || '',
+        marca: props.marca || '',
+        accion: props.accion || '',
+        observaciones: props.observaciones || '',
+        fecha: props.fecha || new Date().toISOString(),
+      });
+    };
+
+    if (geo && geo.type === 'FeatureCollection' && Array.isArray(geo.features)) {
+      geo.features.forEach(handleFeature);
+    } else if (Array.isArray(geo)) {
+      geo.forEach((fc) => {
+        if (fc && fc.type === 'FeatureCollection' && Array.isArray(fc.features)) {
+          fc.features.forEach(handleFeature);
+        }
+      });
+    }
+
+    return res.json({ markers: acc });
+  } catch (err) {
+    console.error('Error en /import-shp:', err);
+    return res.status(500).json({ error: 'Error al importar shapefile', details: err && err.message });
+  }
+});
+
+app.listen(3000, "0.0.0.0", () => {
+  console.log("http://0.0.0.0:3000");
+  
+  // DEBUG: listar rutas registradas
+  try {
+    if (app && app._router && app._router.stack) {
+      console.log('Rutas registradas:');
+      app._router.stack.forEach((r) => {
+        if (r.route && r.route.path) {
+          const methods = Object.keys(r.route.methods).join(',').toUpperCase();
+          console.log(`  ${methods} ${r.route.path}`);
+        }
+      });
+    }
+  } catch (e) {
+    console.warn('Could not list routes:', e && e.message);
+  }
+});
 
 // exponer la app para scripts de depuración
 try {

@@ -3,15 +3,15 @@ import { uriToDataUrl } from "../../application/services/mediaService";
 import { MarkerUseCases } from "../../application/usecases/MarkerUseCases";
 import { Marker } from "../../domain/entities/Marker";
 import { convertAndOptionallyUpload } from "../../infrastructure/ImageUploader";
-import { MarkerApiRepository } from "../../infrastructure/MarkerApiRepository";
-import { auth } from "../../infrastructure/firebaseConfig";
+import { MarkerApiRepository, getBaseUrl } from "../../infrastructure/MarkerApiRepository";
 
-// Endpoint local para el servicio que convierte Base64 -> Firebase Storage (backend)
-// Ajusta la IP/host si corres en dispositivo físico o en otro puerto
-const UPLOAD_ENDPOINT = "http://10.0.2.2:4000/upload-base64";
+// Endpoint de upload resuelto dinámicamente usando la misma detección que la API
+async function resolveUploadEndpoint() {
+  const base = await getBaseUrl();
+  return `${base}/upload-base64`;
+}
 
-// Usar repositorio con API en el backend para evitar problemas de permisos de Firestore en el cliente.
-// Se utiliza MarkerApiRepository para que el backend (Prisma/admin) persista los marcadores.
+// Usar repositorio con API en el backend para que el backend (Prisma) persista los marcadores.
 const repo = new MarkerApiRepository();
 const useCases = new MarkerUseCases(repo);
 
@@ -51,10 +51,11 @@ export function useMarkersController() {
           // Si ya es una URL http(s), conservarla
           photoUrls.push(uri);
         } else {
-          // Convertir y enviar la Base64 al backend que hará el upload a Firebase Storage
+          // Convertir y enviar la Base64 al backend (se guarda en /uploads y devuelve una URL)
           const filename = `marker_${Date.now()}.jpg`;
           try {
-            const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: UPLOAD_ENDPOINT, filename });
+            const endpoint = await resolveUploadEndpoint();
+            const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: endpoint, filename });
             photoUrls.push(url);
           } catch (err) {
             console.error('Error subiendo foto vía backend:', err);
@@ -133,17 +134,7 @@ export function useMarkersController() {
         }
       }
     } catch (err: any) {
-      // Registrar información de error más completa para ayudar a depurar problemas de permisos en Firestore
-      try {
-        const user = auth && auth.currentUser ? { uid: auth.currentUser.uid, isAnonymous: auth.currentUser.isAnonymous } : null;
-        console.error("Error en addMarker:", {
-          message: err && err.message ? err.message : err,
-          code: err && err.code ? err.code : undefined,
-          authUser: user,
-        });
-      } catch (logErr) {
-        console.error("Error en addMarker (failed to inspect auth):", err, logErr);
-      }
+      console.error("Error en addMarker:", err && err.message ? err.message : err);
     } finally {
       setLoading(false);
     }
@@ -152,6 +143,11 @@ export function useMarkersController() {
   const updateMarker = async (marker: Marker, photos: string[]) => {
     setLoading(true);
     try {
+      // Si el marcador aún no tiene un id de servidor (p.ej. id temporal negativo),
+      // actualizamos solo en estado local y evitamos llamar al backend.
+      const idNum = Number(marker?.id);
+      const hasServerId = Number.isFinite(idNum) && idNum > 0;
+
       const photoUrls: string[] = [];
       for (const uri of photos || []) {
         if (!uri) continue;
@@ -160,7 +156,8 @@ export function useMarkersController() {
         } else {
           const filename = `marker_${Date.now()}.jpg`;
           try {
-            const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: UPLOAD_ENDPOINT, filename });
+            const endpoint = await resolveUploadEndpoint();
+            const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: endpoint, filename });
             photoUrls.push(url);
           } catch (err) {
             console.error('Error uploading photo via backend:', err);
@@ -170,8 +167,13 @@ export function useMarkersController() {
         }
       }
       const markerWithPhotos = { ...marker, photos: photoUrls };
-
-      await useCases.updateMarker(markerWithPhotos);
+      if (hasServerId) {
+        await useCases.updateMarker(markerWithPhotos);
+      } else {
+        // No hay id válido de servidor: solo actualizamos localmente
+        // eslint-disable-next-line no-console
+        console.log('Update local-only (sin id de servidor):', String(marker.id));
+      }
 
   setBackendMarkers((b) => b.map((m) => (String(m.id) === String(marker.id) ? markerWithPhotos : m)));
   setSessionMarkers((s) => s.map((m) => (String(m.id) === String(marker.id) ? markerWithPhotos : m)));
@@ -186,7 +188,43 @@ export function useMarkersController() {
   const removeMarker = async (id: string | number) => {
     setLoading(true);
     try {
-      await useCases.removeMarker(id);
+      // Intentar eliminar en backend siempre que sea posible.
+      // 1) Si el id es válido de servidor (> 0), borrar por ese id.
+      // 2) Si es un id temporal/local, intentar resolver el id real buscando coincidencia en backendMarkers.
+      const idNum = Number(id);
+      const hasServerId = Number.isFinite(idNum) && idNum > 0;
+
+      if (hasServerId) {
+        await useCases.removeMarker(id);
+      } else {
+        // Buscar el marcador en la sesión para obtener sus datos
+        const sm = sessionMarkers.find((m) => String(m.id) === String(id));
+        if (sm) {
+          // Estrategia de coincidencia: lat/long exactos y misma fecha (si existe)
+          const sameFecha = (a?: string, b?: string) => {
+            if (!a || !b) return false;
+            return String(a) === String(b);
+          };
+          const match = backendMarkers.find((bm) =>
+            Number(bm.latitude) === Number(sm.latitude) &&
+            Number(bm.longitude) === Number(sm.longitude) &&
+            (sm.fecha ? sameFecha(bm.fecha as any, sm.fecha as any) : true)
+          );
+          const candidateIdNum = match ? Number((match as any).id) : NaN;
+          if (match && Number.isFinite(candidateIdNum) && candidateIdNum > 0) {
+            try {
+              await useCases.removeMarker(candidateIdNum);
+              // eslint-disable-next-line no-console
+              console.log('Delete by resolved backend id:', String(candidateIdNum));
+            } catch (e) {
+              console.error('Error eliminando en backend con id resuelto:', e);
+            }
+          } else {
+            // eslint-disable-next-line no-console
+            console.log('No se encontró id de servidor para eliminar; se borra solo localmente.');
+          }
+        }
+      }
   setBackendMarkers((b) => b.filter((m) => String(m.id) !== String(id)));
   setSessionMarkers((s) => s.filter((m) => String(m.id) !== String(id)));
   // console.log("Marcador eliminado (local):", id);

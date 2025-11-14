@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "appgeo",
-    "slug": "appgeo",
+  "name": "appgeo",
+  "slug": "appGeo",
     "owner": "geoalumbrado",
     "version": "1.0.0",
     "orientation": "default",

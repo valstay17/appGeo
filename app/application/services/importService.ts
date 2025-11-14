@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system';
 import type { Marker } from '../../domain/entities/Marker';
+import { getBaseUrl } from '../../infrastructure/MarkerApiRepository';
 
 // JSZip se usa para descomprimir KMZ (zip que contiene KML + assets)
 let JSZip: any = null;
@@ -11,10 +12,28 @@ try {
   JSZip = null;
 }
 
+// shpjs se usa para leer shapefiles (.shp+.dbf) desde un ZIP
+let SHPJS: any = null;
+try {
+  SHPJS = require('shpjs');
+} catch (e) {
+  SHPJS = null;
+}
+
 type ParseResult = {
   markers: Marker[];
   errors: string[];
 };
+
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binaryString = typeof atob === 'function' ? atob(base64) : Buffer.from(base64, 'base64').toString('binary');
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
 
 /**
  * Dividir una línea CSV respetando comillas dobles y comillas escapadas "".
@@ -132,6 +151,10 @@ export function parseKmlMarkers(kml: string, imagesMap?: Record<string, string>)
   const placemarkRe = /<Placemark[\s\S]*?>[\s\S]*?<\/Placemark>/gi;
   const matches = content.match(placemarkRe) || [];
 
+  // Generar ids únicos para cada marcador importado
+  const baseId = Date.now() * -1;
+  let idCounter = 0;
+
   for (const pm of matches) {
     try {
       const nameMatch = pm.match(/<name>([\s\S]*?)<\/name>/i);
@@ -158,6 +181,58 @@ export function parseKmlMarkers(kml: string, imagesMap?: Record<string, string>)
           // keep relative path as-is
           photos.push(src);
         }
+      }
+
+      // Además, extraer campos estructurados escritos en texto plano por exportaciones anteriores
+      // Formato esperado (líneas):
+      // No. Calle: xxx\nPoste: xxx\nLum: xxx\nMarca: xxx\nAcción/Accion: xxx\nObservaciones: xxx\nFecha: yyyy-mm-dd...\nFoto N: http...
+      const lines = description
+        .replace(/<[^>]+>/g, '')
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .split('\n');
+
+      let streetNumber: string | undefined;
+      let poste: string | undefined;
+      let lum: string | undefined;
+      let marca: string | undefined;
+      let accion: string | undefined;
+      let obsOnly: string | undefined;
+      let fechaStr: string | undefined;
+
+      const fotoLineRe = /^\s*Foto\s*\d*\s*:\s*(.+)$/i;
+      for (const rawLine of lines) {
+        const line = (rawLine || '').trim();
+        if (!line) continue;
+
+        // Fotos en líneas de texto
+        const fMatch = line.match(fotoLineRe);
+        if (fMatch && fMatch[1]) {
+          const url = fMatch[1].trim();
+          if (url) photos.push(url);
+          continue;
+        }
+
+        const mCalle = line.match(/^\s*(No\.?\s*Calle|Calle)\s*:\s*(.+)$/i);
+        if (mCalle) { streetNumber = mCalle[2].trim(); continue; }
+
+        const mPoste = line.match(/^\s*Poste\s*:\s*(.+)$/i);
+        if (mPoste) { poste = mPoste[1].trim(); continue; }
+
+        const mLum = line.match(/^\s*Lum\s*:\s*(.+)$/i);
+        if (mLum) { lum = mLum[1].trim(); continue; }
+
+        const mMarca = line.match(/^\s*Marca\s*:\s*(.+)$/i);
+        if (mMarca) { marca = mMarca[1].trim(); continue; }
+
+        const mAccion = line.match(/^\s*Acci[oó]n\s*:\s*(.+)$/i);
+        if (mAccion) { accion = mAccion[1].trim(); continue; }
+
+        const mObs = line.match(/^\s*Observaciones\s*:\s*(.+)$/i);
+        if (mObs) { obsOnly = mObs[1].trim(); continue; }
+
+        const mFecha = line.match(/^\s*Fecha\s*:\s*(.+)$/i);
+        if (mFecha) { fechaStr = mFecha[1].trim(); continue; }
       }
 
       // coordinates: look for Point->coordinates first
@@ -189,18 +264,18 @@ export function parseKmlMarkers(kml: string, imagesMap?: Record<string, string>)
       }
 
       const marker: Marker = {
-        id: Date.now() * -1, // temporal id negative
+        id: baseId - idCounter++, // id temporal único para cada marcador
         latitude: lat,
         longitude: lon,
         title: name || '',
         photos,
-        streetNumber: '' as any,
-        poste: '' as any,
-        lum: '' as any,
-        marca: '' as any,
-        accion: '' as any,
-        observaciones: description as any,
-        fecha: new Date().toISOString(),
+        streetNumber: (streetNumber || '') as any,
+        poste: (poste || '') as any,
+        lum: (lum || '') as any,
+        marca: (marca || '') as any,
+        accion: (accion || '') as any,
+        observaciones: (obsOnly || '') as any,
+        fecha: (fechaStr || new Date().toISOString()) as any,
       } as unknown as Marker;
 
       markers.push(marker);
@@ -210,6 +285,94 @@ export function parseKmlMarkers(kml: string, imagesMap?: Record<string, string>)
   }
 
   return { markers, errors };
+}
+
+/**
+ * Parse JSON/GeoJSON markers
+ */
+export function parseJsonMarkers(json: string): ParseResult {
+  const errors: string[] = [];
+  const markers: Marker[] = [];
+  try {
+    const data = JSON.parse(json);
+    
+    // Generar ids únicos para cada marcador importado
+    const baseId = Date.now() * -1;
+    let idCounter = 0;
+    
+    // GeoJSON FeatureCollection
+    if (data.type === 'FeatureCollection' && Array.isArray(data.features)) {
+      for (const feat of data.features) {
+        if (feat.geometry?.type === 'Point' && Array.isArray(feat.geometry.coordinates)) {
+          const [lon, lat] = feat.geometry.coordinates;
+          const props = feat.properties || {};
+          
+          const marker: Marker = {
+            id: props.id || (baseId - idCounter++),
+            latitude: lat,
+            longitude: lon,
+            title: props.title || props.name || '',
+            photos: Array.isArray(props.photos) ? props.photos : (props.photos ? [props.photos] : []),
+            streetNumber: props.streetNumber || props.calle || '',
+            poste: props.poste || '',
+            lum: props.lum || '',
+            marca: props.marca || '',
+            accion: props.accion || '',
+            observaciones: props.observaciones || props.description || '',
+            fecha: props.fecha || new Date().toISOString(),
+          } as unknown as Marker;
+          markers.push(marker);
+        }
+      }
+      return { markers, errors };
+    }
+    
+    // Array of markers
+    if (Array.isArray(data)) {
+      for (const item of data) {
+        if (typeof item.latitude === 'number' && typeof item.longitude === 'number') {
+          markers.push({
+            id: item.id || (baseId - idCounter++),
+            latitude: item.latitude,
+            longitude: item.longitude,
+            title: item.title || '',
+            photos: Array.isArray(item.photos) ? item.photos : [],
+            streetNumber: item.streetNumber || '',
+            poste: item.poste || '',
+            lum: item.lum || '',
+            marca: item.marca || '',
+            accion: item.accion || '',
+            observaciones: item.observaciones || '',
+            fecha: item.fecha || new Date().toISOString(),
+          } as unknown as Marker);
+        }
+      }
+      return { markers, errors };
+    }
+    
+    // Single marker object
+    if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+      markers.push({
+        id: data.id || (baseId - idCounter++),
+        latitude: data.latitude,
+        longitude: data.longitude,
+        title: data.title || '',
+        photos: Array.isArray(data.photos) ? data.photos : [],
+        streetNumber: data.streetNumber || '',
+        poste: data.poste || '',
+        lum: data.lum || '',
+        marca: data.marca || '',
+        accion: data.accion || '',
+        observaciones: data.observaciones || '',
+        fecha: data.fecha || new Date().toISOString(),
+      } as unknown as Marker);
+      return { markers, errors };
+    }
+    
+    return { markers: [], errors: ['Formato JSON no reconocido (esperado: array de markers, GeoJSON FeatureCollection, o marker único)'] };
+  } catch (err) {
+    return { markers: [], errors: ['Error parseando JSON: ' + String(err)] };
+  }
 }
 
 /**
@@ -318,12 +481,21 @@ export async function importMarkersFromCsvUri(
     const ext = detectExtension(uriOrResult) || (uri.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1];
     const extension = ext ? String(ext).toLowerCase() : undefined;
 
+    // JSON / GeoJSON
+    if (extension === 'json' || extension === 'geojson') {
+      const content = options?.readFile ? await options.readFile(uri) : await readTextFromUri(uri);
+      const cleaned = typeof content === 'string' ? content.replace(/^\uFEFF/, '') : String(content);
+      return parseJsonMarkers(cleaned);
+    }
+
+    // KML
     if (extension === 'kml') {
       const content = options?.readFile ? await options.readFile(uri) : await readTextFromUri(uri);
       const cleaned = typeof content === 'string' ? content.replace(/^\uFEFF/, '') : String(content);
       return parseKmlMarkers(cleaned);
     }
 
+    // KMZ
     if (extension === 'kmz') {
       if (!JSZip) {
         return { markers: [], errors: ['KMZ no soportado: falta la dependencia JSZip en runtime'] };
@@ -367,11 +539,84 @@ export async function importMarkersFromCsvUri(
       }
     }
 
+    // Shapefile (ZIP con .shp + .dbf): parsear a GeoJSON y mapear a Marker
+    if (extension === 'zip' || extension === 'shp') {
+      try {
+        // Leer el ZIP como base64
+        const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+
+        // Preferir parseo local si SHPJS existe; si no, enviar al backend
+        if (SHPJS) {
+          const ab = base64ToArrayBuffer(base64);
+          const geo: any = await SHPJS(ab);
+
+          const errors: string[] = [];
+          const acc: Marker[] = [];
+
+          const handleFeature = (feat: any) => {
+            const g = feat && feat.geometry;
+            if (!g) return;
+            if (g.type !== 'Point' || !Array.isArray(g.coordinates)) return;
+            const [lon, lat] = g.coordinates || [];
+            const props = feat.properties || {};
+            const photos: string[] = [];
+            if (typeof props.photos === 'string') {
+              photos.push(...String(props.photos).split(';').map((s: string) => s.trim()).filter(Boolean));
+            } else if (Array.isArray(props.photos)) {
+              photos.push(...props.photos.map(String));
+            }
+            acc.push({
+              id: props.id || Date.now() * -1,
+              latitude: Number(lat),
+              longitude: Number(lon),
+              title: props.title || props.name || '',
+              photos,
+              streetNumber: props.streetNumber || props.calle || '',
+              poste: props.poste || '',
+              lum: props.lum || '',
+              marca: props.marca || '',
+              accion: props.accion || '',
+              observaciones: props.observaciones || '',
+              fecha: props.fecha || new Date().toISOString(),
+            } as unknown as Marker);
+          };
+
+          if (geo && geo.type === 'FeatureCollection' && Array.isArray(geo.features)) {
+            geo.features.forEach(handleFeature);
+          } else if (Array.isArray(geo)) {
+            geo.forEach((fc) => {
+              if (fc && fc.type === 'FeatureCollection' && Array.isArray(fc.features)) {
+                fc.features.forEach(handleFeature);
+              }
+            });
+          }
+          return { markers: acc, errors };
+        }
+
+        // Fallback: parsear en backend
+        const base = await getBaseUrl();
+        const resp = await fetch(`${base}/import-shp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ base64 }),
+        });
+        if (!resp.ok) {
+          const t = await resp.text();
+          return { markers: [], errors: [`Backend import-shp error: ${resp.status} ${t}`] };
+        }
+        const data = await resp.json();
+        const arr = Array.isArray(data?.markers) ? data.markers : [];
+        return { markers: arr as Marker[], errors: [] };
+      } catch (err: any) {
+        return { markers: [], errors: ['Error leyendo shapefile: ' + (err?.message || String(err))] };
+      }
+    }
+
     // default: CSV
     const content = options?.readFile ? await options.readFile(uri) : await readTextFromUri(uri);
     const cleaned = typeof content === 'string' ? content.replace(/^\uFEFF/, '') : String(content);
     return parseCsvMarkers(cleaned);
   } catch (err: any) {
-    return { markers: [], errors: [`Error leyendo CSV: ${err?.message ?? String(err)}`] };
+    return { markers: [], errors: [`Error leyendo archivo: ${err?.message ?? String(err)}`] };
   }
 }

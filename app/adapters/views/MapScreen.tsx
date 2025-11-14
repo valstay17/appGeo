@@ -16,7 +16,7 @@ interface MapScreenProps {
 }
 
 export default function MapScreen(props: MapScreenProps) {
-  // console.log("Props en MapScreen:", props); // registro detallado de props eliminado
+  // console.log("Props en MapScreen:", props)
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedMarker, setSelectedMarker] = useState<Marker | null>(null);
 

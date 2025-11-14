@@ -1,7 +1,5 @@
 import * as FileSystem from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { storage } from '../../infrastructure/firebaseConfig';
 
 type ManipulateOptions = {
   maxWidth?: number;
@@ -99,17 +97,4 @@ export const uploadBase64ToBackend = async (dataUrl: string, filename: string, e
     throw new Error(`uploadBase64ToBackend failed: ${res.status} ${txt}`);
   }
   return res.json();
-};
-
-export const uploadDataUrlToFirebase = async (dataUrl: string, filename?: string): Promise<string> => {
-  if (!dataUrl || !dataUrl.startsWith('data:')) throw new Error('dataUrl must be a data: URL');
-  // convertir dataUrl a blob mediante fetch
-  const res = await fetch(dataUrl);
-  const blob = await res.blob();
-  const name = filename ?? `upload_${Date.now()}.jpg`;
-  const fileRef = ref(storage, `images/${name}`);
-  // uploadBytes acepta un Blob en entornos RN cuando se usa fetch(...).blob()
-  await uploadBytes(fileRef, blob, { contentType: blob.type || 'application/octet-stream' });
-  const url = await getDownloadURL(fileRef);
-  return url;
 };

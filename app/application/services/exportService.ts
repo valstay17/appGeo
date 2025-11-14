@@ -2,12 +2,14 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import JSZip from 'jszip';
 import type { Marker } from '../../domain/entities/Marker';
+import { getBaseUrl } from '../../infrastructure/MarkerApiRepository';
 
 // Exportar SHP real usando el backend
 export async function exportMarkersToSHPBackend(markers: Marker[], filename: string) {
   try {
-  // Usar 10.0.2.2 en emulador Android para alcanzar el host (máquina local)
-    const endpoint = 'http://10.0.2.2:3000/export-shapefile';
+    // Resolver dinámicamente el backend (LAN o 10.0.2.2)
+    const base = await getBaseUrl();
+    const endpoint = `${base}/export-shapefile`;
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -48,12 +50,11 @@ export async function exportMarkersToCSV(markers: Marker[], filename: string, re
     if (v == null) return "";
     if (Array.isArray(v)) return v.join(";");
     if (typeof v === "object") {
-  // Forma de timestamp de Firestore
-      if (typeof v._seconds === "number" && typeof v._nanoseconds === "number") {
-        const ms = v._seconds * 1000 + Math.round(v._nanoseconds / 1e6);
-        return new Date(ms).toISOString();
+      // Convertir objetos Date a ISO string
+      if (v instanceof Date) {
+        return v.toISOString();
       }
-      // Instancia de Firestore Timestamp con toDate()
+      // Para cualquier otro objeto con método toDate()
       if (typeof v.toDate === "function") {
         try {
           return v.toDate().toISOString();
