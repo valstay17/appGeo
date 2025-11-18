@@ -4,7 +4,7 @@ import { useMarkersController } from "../../adapters/controllers/useMarkersContr
 type MarkersCtx = ReturnType<typeof useMarkersController>;
 const MarkersContext = createContext<MarkersCtx | undefined>(undefined);
 
-export function MarkersProvider({ children }: { children: ReactNode }) {
+export function MarkersProvider({ children }: { children?: ReactNode }) {
   const ctrl = useMarkersController();
   return <MarkersContext.Provider value={ctrl}>{children}</MarkersContext.Provider>;
 }

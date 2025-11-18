@@ -37,8 +37,17 @@ app.use((req, res, next) => {
 // Permitir payloads JSON grandes para uploads base64 desde el cliente
 app.use(express.json({ limit: '20mb' }));
 
-// Servir archivos estáticos desde la carpeta uploads
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Servir archivos estáticos desde la carpeta uploads con headers adecuados
+app.use('/uploads', (req, res, next) => {
+  const filePath = path.join(__dirname, 'uploads', req.path);
+  const filename = path.basename(req.path);
+  
+  // Configurar headers para descarga con nombre original
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  res.setHeader('Content-Type', 'image/jpeg'); // Ajustar según extensión si es necesario
+  
+  next();
+}, express.static(path.join(__dirname, 'uploads')));
 
 // Healthcheck simple
 app.get('/health', (req, res) => res.json({ ok: true }));
@@ -207,10 +216,10 @@ app.delete("/marcadores/:id", async (req, res) => {
 
 // Endpoint para subir imágenes base64 y guardarlas en el servidor
 app.post('/upload-base64', async (req, res) => {
-  const { filename, content } = req.body;
+  const { filename, content, markerId, markerTitle, photoIndex, streetNumber } = req.body;
   
-  if (!filename || !content) {
-    return res.status(400).json({ error: 'filename y content son requeridos' });
+  if (!content) {
+    return res.status(400).json({ error: 'content es requerido' });
   }
 
   try {
@@ -230,9 +239,16 @@ app.post('/upload-base64', async (req, res) => {
     else if (mimeType.includes('webp')) ext = 'webp';
     else if (mimeType.includes('gif')) ext = 'gif';
 
-    // Generar nombre único para el archivo
-    const uniqueFilename = `${Date.now()}_${filename}`.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const finalFilename = uniqueFilename.endsWith(`.${ext}`) ? uniqueFilename : `${uniqueFilename}.${ext}`;
+    // Generar nombre descriptivo para el archivo
+    const timestamp = Date.now();
+    const sanitize = (str) => (str || '').replace(/[^a-zA-Z0-9]/g, '_').substring(0, 30);
+    
+    const markerPrefix = markerId ? `marcador_${markerId}` : 'nuevo';
+    const streetPart = streetNumber ? `_${sanitize(streetNumber)}` : '';
+    const titlePart = sanitize(markerTitle || 'sin_titulo');
+    const indexPart = photoIndex !== undefined ? `_foto${photoIndex + 1}` : '';
+    
+    const finalFilename = `${markerPrefix}${streetPart}_${titlePart}_${timestamp}${indexPart}.${ext}`;
     
     // Crear directorio uploads si no existe
     const uploadsDir = path.join(__dirname, 'uploads');
@@ -245,13 +261,14 @@ app.post('/upload-base64', async (req, res) => {
     const buffer = Buffer.from(base64Data, 'base64');
     fs.writeFileSync(filePath, buffer);
 
-  // Devolver la URL para acceder a la imagen, usando el host de la petición
-  const host = req.get('host');
-  const protocol = (req.headers['x-forwarded-proto'] || req.protocol || 'http');
-  const baseUrl = `${protocol}://${host}`;
-  const url = `${baseUrl}/uploads/${finalFilename}`;
+    // Devolver la URL para acceder a la imagen, usando el host de la petición
+    const host = req.get('host');
+    const protocol = (req.headers['x-forwarded-proto'] || req.protocol || 'http');
+    const baseUrl = `${protocol}://${host}`;
+    const url = `${baseUrl}/uploads/${finalFilename}`;
     
-    res.json({ url });
+    // Devolver también el filename para que el cliente sepa el nombre real
+    res.json({ url, filename: finalFilename });
   } catch (err) {
     console.error('Error en upload-base64:', err);
     res.status(500).json({ error: 'Error al guardar la imagen', details: err.message });

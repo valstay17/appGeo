@@ -84,9 +84,24 @@ export const uriToDataUrl = async (
   }
 };
 
-export const uploadBase64ToBackend = async (dataUrl: string, filename: string, endpoint: string): Promise<any> => {
+export const uploadBase64ToBackend = async (
+  dataUrl: string, 
+  filename: string, 
+  endpoint: string,
+  markerId?: number,
+  markerTitle?: string,
+  photoIndex?: number,
+  streetNumber?: string
+): Promise<any> => {
   if (!endpoint) throw new Error('endpoint required');
-  const body = { filename, content: dataUrl };
+  const body = { 
+    filename, 
+    content: dataUrl,
+    markerId,
+    markerTitle,
+    photoIndex,
+    streetNumber
+  };
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

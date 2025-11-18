@@ -45,7 +45,8 @@ export function useMarkersController() {
     setLoading(true);
     try {
       const photoUrls: string[] = [];
-      for (const uri of photos || []) {
+      for (let i = 0; i < (photos || []).length; i++) {
+        const uri = photos[i];
         if (!uri) continue;
         if (uri.startsWith("https://") || uri.startsWith("http://")) {
           // Si ya es una URL http(s), conservarla
@@ -55,7 +56,13 @@ export function useMarkersController() {
           const filename = `marker_${Date.now()}.jpg`;
           try {
             const endpoint = await resolveUploadEndpoint();
-            const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: endpoint, filename });
+            const url = await convertAndOptionallyUpload(uri, { 
+              uploadEndpoint: endpoint, 
+              filename,
+              markerTitle: marker.title,
+              streetNumber: marker.streetNumber,
+              photoIndex: i
+            });
             photoUrls.push(url);
           } catch (err) {
             console.error('Error subiendo foto vía backend:', err);
@@ -149,7 +156,8 @@ export function useMarkersController() {
       const hasServerId = Number.isFinite(idNum) && idNum > 0;
 
       const photoUrls: string[] = [];
-      for (const uri of photos || []) {
+      for (let i = 0; i < (photos || []).length; i++) {
+        const uri = photos[i];
         if (!uri) continue;
         if (uri.startsWith("https://") || uri.startsWith("http://")) {
           photoUrls.push(uri);
@@ -157,7 +165,14 @@ export function useMarkersController() {
           const filename = `marker_${Date.now()}.jpg`;
           try {
             const endpoint = await resolveUploadEndpoint();
-            const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: endpoint, filename });
+            const url = await convertAndOptionallyUpload(uri, { 
+              uploadEndpoint: endpoint, 
+              filename,
+              markerId: hasServerId ? idNum : undefined,
+              markerTitle: marker.title,
+              streetNumber: marker.streetNumber,
+              photoIndex: i
+            });
             photoUrls.push(url);
           } catch (err) {
             console.error('Error uploading photo via backend:', err);

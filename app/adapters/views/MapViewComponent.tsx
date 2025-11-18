@@ -91,12 +91,9 @@ export default function MapViewComponent({
         try {
           if (mapRef.current && typeof mapRef.current.animateCamera === 'function') {
             mapRef.current.animateCamera({ center: { latitude: c.latitude, longitude: c.longitude } }, { duration: 400 });
-          } else if (mapRef.current && typeof mapRef.current.animateToCoordinate === 'function') {
-            // Algunas versiones exponen animateToCoordinate
-            mapRef.current.animateToCoordinate({ latitude: c.latitude, longitude: c.longitude }, 400);
-          } else if (mapRef.current && typeof mapRef.current.animateToRegion === 'function') {
+          } else if (mapRef.current && typeof (mapRef.current as any).animateToRegion === 'function') {
             // Último recurso: animateToRegion con deltas por defecto (mantiene un zoom similar)
-            mapRef.current.animateToRegion(
+            (mapRef.current as any).animateToRegion(
               {
                 latitude: c.latitude,
                 longitude: c.longitude,
@@ -124,9 +121,8 @@ export default function MapViewComponent({
     <SafeAreaView style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
         <MapView
-          style={{ flex: 1 }}
-          provider="google"
           ref={mapRef}
+          style={{ flex: 1 }}
           initialRegion={{
             latitude: 19.4326,
             longitude: -99.1332,
@@ -137,30 +133,30 @@ export default function MapViewComponent({
           showsUserLocation={showUserLocation}
         >
           {uniqueMarkers.map((marker) => {
-            let emoji = "⭐";
+            let emoji = "🔴";
             switch (marker.lum) {
               case "led_100w":
-                emoji = "💡";
+                emoji = "🟠";
                 break;
               case "led_50w":
-                emoji = "🔆";
+                emoji = "🟡";
                 break;
               case "led_170w":
-                emoji = "✨";
+                emoji = "🟢";
                 break;
               case "led_250w":
-                emoji = "🔦";
+                emoji = "🔵";
                 break;
               case "ov":
-                emoji = "🌙";
+                emoji = "🟣";
                 break;
               case "otro_tipo":
-                emoji = "⭐";
+                emoji = "⚫";
                 break;
               default:
-                emoji = "⭐";
+                emoji = "⚪";
             }
-            // Asegurar que las coordenadas sean números (el backend puede devolver strings)
+
             // Asegurar que las coordenadas sean números (el backend puede devolver strings)
             const lat = Number((marker as any).latitude);
             const lng = Number((marker as any).longitude);
@@ -173,7 +169,6 @@ export default function MapViewComponent({
             }
             return (
               <MapMarker
-                key={String(marker.id)}
                 coordinate={{ latitude: lat, longitude: lng }}
                 title={marker.title}
                 description={`Toca para ver información - Lat: ${lat?.toFixed?.(4) ?? lat}, Lng: ${lng?.toFixed?.(4) ?? lng}`}

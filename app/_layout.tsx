@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Slot } from "expo-router";
 import { useState } from "react";
 import { Alert, Dimensions, Image, Modal, Platform, SafeAreaView, StatusBar, Text, TextInput, TouchableOpacity, View } from "react-native";
 import DropDownPicker from 'react-native-dropdown-picker';
@@ -307,14 +307,9 @@ function LayoutContent() {
             </View>
           </View>
         </Modal>
-        {/* El stack ocupa el resto de la pantalla */}
+        {/* El contenido de las rutas hijas */}
         <View style={{ flex: 1 }}>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen
-              name="index"
-              options={{ title: "" }}
-            />
-          </Stack>
+          <Slot />
         </View>
       </View>
     </SafeAreaView>

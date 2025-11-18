@@ -254,14 +254,16 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
               </TouchableOpacity>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-              {selectedPhotos.map(uri => (
-                <View key={uri} style={{ marginRight: 8, alignItems: 'center' }}>
-                  <TouchableOpacity onPress={() => removePhoto(uri)}>
-                    <Image source={{ uri }} style={{ width: 80, height: 80, borderRadius: 6 }} />
-                  </TouchableOpacity>
-                  <Text style={{ fontSize: 11, color: '#666', marginTop: 4 }}>Eliminar</Text>
-                </View>
-              ))}
+              {selectedPhotos.map((uri, index) => {
+                return (
+                  <View style={{ marginRight: 8, alignItems: 'center' }} key={`photo-${uri || index}`} {...({} as any)}>
+                    <TouchableOpacity onPress={() => removePhoto(uri)}>
+                      <Image source={{ uri }} style={{ width: 80, height: 80, borderRadius: 6 }} />
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 11, color: '#666', marginTop: 4 }}>Eliminar</Text>
+                  </View>
+                );
+              })}
               {selectedPhotos.length === 0 && <Text style={{ color: '#666' }}>No hay fotos</Text>}
             </ScrollView>
 
