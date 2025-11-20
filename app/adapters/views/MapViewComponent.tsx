@@ -137,28 +137,28 @@ export default function MapViewComponent({
           showsUserLocation={showUserLocation}
         >
           {uniqueMarkers.map((marker) => {
-            let emoji = "⭐";
+            let emoji = "⚫";
             switch (marker.lum) {
               case "led_100w":
-                emoji = "💡";
+                emoji = "🔴";
                 break;
               case "led_50w":
-                emoji = "🔆";
+                emoji = "🟠";
                 break;
               case "led_170w":
-                emoji = "✨";
+                emoji = "🟡";
                 break;
               case "led_250w":
-                emoji = "🔦";
+                emoji = "🟢";
                 break;
               case "ov":
-                emoji = "🌙";
+                emoji = "🔵";
                 break;
               case "otro_tipo":
-                emoji = "⭐";
+                emoji = "🟣";
                 break;
               default:
-                emoji = "⭐";
+                emoji = "⚫";
             }
             // Asegurar que las coordenadas sean números (el backend puede devolver strings)
             // Asegurar que las coordenadas sean números (el backend puede devolver strings)

@@ -45,14 +45,19 @@ export function useMarkersController() {
     setLoading(true);
     try {
       const photoUrls: string[] = [];
-      for (const uri of photos || []) {
+      const fecha = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+      for (let i = 0; i < (photos || []).length; i++) {
+        const uri = photos[i];
         if (!uri) continue;
         if (uri.startsWith("https://") || uri.startsWith("http://")) {
           // Si ya es una URL http(s), conservarla
           photoUrls.push(uri);
         } else {
           // Convertir y enviar la Base64 al backend (se guarda en /uploads y devuelve una URL)
-          const filename = `marker_${Date.now()}.jpg`;
+          // Formato: marcador_calle_fecha_numeroImagen.jpg
+          const safeTitle = (marker.title || 'sin_titulo').replace(/[^a-zA-Z0-9]/g, '_');
+          const safeStreet = (marker.streetNumber || 'sin_calle').replace(/[^a-zA-Z0-9]/g, '_');
+          const filename = `${safeTitle}_${safeStreet}_${fecha}_img${i + 1}.jpg`;
           try {
             const endpoint = await resolveUploadEndpoint();
             const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: endpoint, filename });
@@ -148,25 +153,31 @@ export function useMarkersController() {
       const idNum = Number(marker?.id);
       const hasServerId = Number.isFinite(idNum) && idNum > 0;
 
-      const photoUrls: string[] = [];
-      for (const uri of photos || []) {
+      const newPhotoUrls: string[] = [];
+      const fecha = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+      const existingPhotosCount = (marker.photos || []).length;
+      for (let i = 0; i < (photos || []).length; i++) {
+        const uri = photos[i];
         if (!uri) continue;
         if (uri.startsWith("https://") || uri.startsWith("http://")) {
-          photoUrls.push(uri);
+          newPhotoUrls.push(uri);
         } else {
-          const filename = `marker_${Date.now()}.jpg`;
+          // Formato: marcador_calle_fecha_numeroImagen.jpg
+          const safeTitle = (marker.title || 'sin_titulo').replace(/[^a-zA-Z0-9]/g, '_');
+          const safeStreet = (marker.streetNumber || 'sin_calle').replace(/[^a-zA-Z0-9]/g, '_');
+          const filename = `${safeTitle}_${safeStreet}_${fecha}_img${existingPhotosCount + i + 1}.jpg`;
           try {
             const endpoint = await resolveUploadEndpoint();
             const url = await convertAndOptionallyUpload(uri, { uploadEndpoint: endpoint, filename });
-            photoUrls.push(url);
+            newPhotoUrls.push(url);
           } catch (err) {
             console.error('Error uploading photo via backend:', err);
             const dataUrl = await uriToDataUrl(uri);
-            photoUrls.push(dataUrl);
+            newPhotoUrls.push(dataUrl);
           }
         }
       }
-      const markerWithPhotos = { ...marker, photos: photoUrls };
+      const markerWithPhotos = { ...marker, photos: newPhotoUrls };
       if (hasServerId) {
         await useCases.updateMarker(markerWithPhotos);
       } else {

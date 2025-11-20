@@ -1,0 +1,56 @@
+version: '2.40.2'
+name : appgeo
+
+services:
+  # Base de datos MySQL
+  db:
+    image: mysql:8.0
+    container_name: appgeo-db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: Root123
+      MYSQL_DATABASE: appgeo
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - appgeo-network
+
+  # Backend Node.js
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: appgeo-docker-backend
+    restart: always
+    ports:
+      - "3000:3000"
+    volumes:
+      # Código fuente (hot reload en desarrollo)
+      - .:/app
+      - /app/node_modules
+      # Volumen persistente para imágenes subidas
+      - ./uploads:/app/uploads
+    command: npm start
+    environment:
+      - NODE_ENV=development
+      # db:3306 porque 'db' es el nombre del servicio de MySQL
+      - DATABASE_URL=mysql://root:Root123@db:3306/appgeo
+    depends_on:
+      - db
+    networks:
+      - appgeo-frontend
+      - appgeo-backend
+
+volumes:
+  db_data:
+    driver: local
+
+networks:
+  appgeo-frontend:
+    driver: bridge
+  appgeo-backend:
+    driver: bridge
+
+
