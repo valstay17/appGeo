@@ -1,5 +1,5 @@
 # Usar Node.js LTS como base
-FROM node:20-alpine
+FROM node:22-alpine
 
 # Instalar dependencias del sistema para Prisma
 RUN apk add --no-cache openssl
@@ -27,4 +27,4 @@ EXPOSE 3000
 RUN mkdir -p /app/uploads
 
 # Comando para ejecutar migraciones y arrancar el servidor
-CMD npx prisma migrate deploy && npm start
+CMD npx prisma migrate deploy && npm run start

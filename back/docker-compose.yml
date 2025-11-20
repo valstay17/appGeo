@@ -1,4 +1,3 @@
-version: '2.40.2'
 name : appgeo
 
 services:
@@ -11,11 +10,18 @@ services:
       MYSQL_ROOT_PASSWORD: Root123
       MYSQL_DATABASE: appgeo
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - db_data:/var/lib/mysql
     networks:
-      - appgeo-network
+      - appgeo-backend
+      - appgeo-frontend
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pRoot123"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
 
   # Backend Node.js
   app:
@@ -27,18 +33,16 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      # Código fuente (hot reload en desarrollo)
-      - .:/app
-      - /app/node_modules
       # Volumen persistente para imágenes subidas
       - ./uploads:/app/uploads
-    command: npm start
+    command: npm run start
     environment:
       - NODE_ENV=development
       # db:3306 porque 'db' es el nombre del servicio de MySQL
       - DATABASE_URL=mysql://root:Root123@db:3306/appgeo
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     networks:
       - appgeo-frontend
       - appgeo-backend
