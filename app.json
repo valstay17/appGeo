@@ -19,16 +19,21 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.geoalumbrado.appgeo",
+      "usesCleartextTraffic": true,
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyAOc9Va9IpH3eC77L4MmeqiclB3yx_3zNU"
         }
       },
+
       "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.CAMERA",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
       ]
+
     },
     "web": {
       "bundler": "metro",

@@ -2,7 +2,172 @@
 
 Backend con Express + Prisma + MySQL para gestionar marcadores geográficos.
 
-## Configuración
+## 🐳 Docker Setup (Recomendado)
+
+### Requisitos
+- Docker Desktop
+- Docker Compose
+
+### Arquitectura
+```
+├── docker-compose.yml    # Orquestación de servicios
+├── Dockerfile           # Imagen del backend Node.js
+├── .dockerignore        # Archivos excluidos del build
+└── prisma/
+    ├── schema.prisma    # Esquema de base de datos
+    └── migrations/      # Historial de migraciones
+```
+
+### Servicios
+
+**`db` (MySQL 8.0)**
+- Puerto: `3307:3306` (host:container)
+- Usuario: `root`
+- Contraseña: `Root123`
+- Base de datos: `appgeo`
+- Volumen persistente: `db_data`
+- Healthcheck: Verifica que MySQL esté listo antes de iniciar el backend
+
+**`app` (Node.js 22)**
+- Puerto: `3000:3000`
+- Comando: `npm run start` (nodemon para hot-reload)
+- Dependencias: Espera a que `db` esté healthy
+- Volúmenes:
+  - `./uploads:/app/uploads` - Persistencia de imágenes subidas
+
+### Variables de entorno (Docker)
+
+Definidas en `docker-compose.yml`:
+```yaml
+DATABASE_URL=mysql://root:Root123@db:3306/appgeo
+NODE_ENV=development
+```
+
+**Nota:** El hostname `db` se resuelve internamente en la red Docker.
+
+### Comandos
+
+#### Iniciar servicios
+```bash
+docker compose up -d
+```
+
+#### Ver logs en tiempo real
+```bash
+docker compose logs -f
+docker compose logs -f app  # Solo backend
+docker compose logs -f db   # Solo MySQL
+```
+
+#### Detener servicios
+```bash
+docker compose down
+```
+
+#### Detener y eliminar volúmenes (⚠️ borra la base de datos)
+```bash
+docker compose down -v
+```
+
+#### Reconstruir tras cambios en código
+```bash
+docker compose up -d --build
+```
+
+#### Reconstruir desde cero (limpia cache)
+```bash
+docker compose build --no-cache
+docker compose up -d
+```
+
+#### Verificar estado de servicios
+```bash
+docker compose ps
+```
+
+#### Ejecutar comandos dentro del contenedor
+```bash
+docker compose exec app sh                    # Shell interactivo
+docker compose exec app npm install <paquete> # Instalar dependencia
+docker compose exec app npx prisma studio     # Prisma Studio
+```
+
+### Migraciones de Prisma en Docker
+
+#### Aplicar migraciones pendientes
+```bash
+docker compose exec app npx prisma migrate deploy
+```
+
+#### Resetear base de datos (desarrollo)
+```bash
+docker compose exec app npx prisma migrate reset --force
+```
+
+#### Sincronizar schema sin migraciones
+```bash
+docker compose exec app npx prisma db push
+```
+
+#### Ver base de datos directamente
+```bash
+docker compose exec db mysql -uroot -pRoot123 appgeo
+```
+
+### Troubleshooting
+
+**Error: "Can't reach database server at `db:3306`"**
+- El backend arranca antes que MySQL esté listo
+- Solución: El healthcheck ya lo maneja, espera 30 segundos
+
+**Error: "The table `Marcador` does not exist"**
+- Las migraciones no se ejecutaron
+- Solución: `docker compose exec app npx prisma migrate deploy`
+
+**Error: "ports are not available: port 3306"**
+- MySQL local está usando el puerto 3306
+- Solución: El docker-compose usa puerto 3307 externamente
+
+**Error: "parent snapshot does not exist"**
+- Cache de Docker corrupta
+- Solución:
+  ```bash
+  docker builder prune -f
+  docker compose build --no-cache
+  ```
+
+**Cambios en código no se reflejan**
+- Reconstruir imagen: `docker compose up -d --build`
+
+### Archivos de configuración
+
+**Dockerfile**
+```dockerfile
+FROM node:22-alpine          # Imagen base ligera
+WORKDIR /app                 # Directorio de trabajo
+COPY package*.json ./        # Copiar dependencias primero (cache)
+RUN npm install              # Instalar dependencias
+COPY . .                     # Copiar código fuente
+RUN npx prisma generate      # Generar Prisma Client
+CMD npx prisma migrate deploy && npm run start  # Migraciones + inicio
+```
+
+**docker-compose.yml**
+- Define dos servicios: `db` y `app`
+- Crea dos redes: `appgeo-backend` y `appgeo-frontend`
+- Configura healthcheck para MySQL
+- Usa `depends_on` con condición `service_healthy`
+
+**.dockerignore**
+```
+node_modules    # No copiar node_modules (se instalan en build)
+.env            # No copiar .env local (usa variables del compose)
+uploads         # No copiar uploads locales (usa volumen)
+```
+
+---
+
+## 💻 Desarrollo Local (Sin Docker)
 
 ### Requisitos
 - Node.js 18+

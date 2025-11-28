@@ -2,7 +2,7 @@ import { Marker } from "../domain/entities/Marker";
 import { MarkerRepository } from "../domain/repositories/MarkerRepository";
 
 // Intentar automáticamente con varias bases (LAN y emulador Android)
-const LAN_IP = "192.168.100.170"; // Actualiza si tu IP cambia
+const LAN_IP = "192.168.2.17"; // Actualiza si tu IP cambia
 const CANDIDATE_BASES = [
   `http://${LAN_IP}:3000`,        // Dispositivo físico en misma red
   "http://10.0.2.2:3000",       // Emulador Android
