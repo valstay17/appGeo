@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from "react";
-import { Alert, Image, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import DropDownPicker from 'react-native-dropdown-picker';
 import { uriToDataUrl } from '../../application/services/mediaService';
 import { Marker } from "../../domain/entities/Marker";
@@ -130,11 +130,12 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
   return (
       <Modal visible={visible} transparent animationType="slide">
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-          <View style={{ backgroundColor: "white", padding: 20, borderRadius: 10 }}>
-            <Text>Información del marcador</Text>
-            <TextInput value={editTitle} onChangeText={setEditTitle} placeholder="Título" />
-            <TextInput value={editStreetNumber} onChangeText={setEditStreetNumber} placeholder="No. de calle" />
-            <TextInput value={editObservaciones} onChangeText={setEditObservaciones} placeholder="Observaciones" />
+          <View style={{ backgroundColor: "white", padding: 20, borderRadius: 10, maxHeight: '80%', width: '90%' }}>
+            <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled={true}>
+              <Text>Información del marcador</Text>
+              <TextInput value={editTitle} onChangeText={setEditTitle} placeholder="Título" />
+              <TextInput value={editStreetNumber} onChangeText={setEditStreetNumber} placeholder="No. de calle"  placeholderTextColor="#999" />
+              <TextInput value={editObservaciones} onChangeText={setEditObservaciones} placeholder="Observaciones"  placeholderTextColor="#999" />
             <Text style={{ marginTop: 10 }}>Poste:</Text>
             <View style={{ zIndex: 5000 }}> 
               <DropDownPicker
@@ -153,8 +154,8 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
                 value={editPoste}
                 setValue={setEditPoste}
                 placeholder="Seleccione un poste"
-                dropDownContainerStyle={{ maxHeight: 200 }}
-                listMode={Platform.OS === 'android' ? 'SCROLLVIEW' : 'FLATLIST'}
+                dropDownContainerStyle={{ maxHeight: 300 }}
+                listMode='FLATLIST'
               />
             </View>
             {editPoste === 'otro_tipo' && (
@@ -183,8 +184,8 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
                 value={editLum}
                 setValue={setEditLum}
                 placeholder="Seleccione un tipo de lum"
-                dropDownContainerStyle={{ maxHeight: 200 }}
-                listMode={Platform.OS === 'android' ? 'SCROLLVIEW' : 'FLATLIST'}
+                dropDownContainerStyle={{ maxHeight: 300 }}
+                listMode='FLATLIST'
               />
             </View>
             {editLum === 'otro_tipo' && (
@@ -211,8 +212,8 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
                 value={editMarca}
                 setValue={setEditMarca}
                 placeholder="Seleccione un tipo de marca"
-                dropDownContainerStyle={{ maxHeight: 200 }}
-                listMode={Platform.OS === 'android' ? 'SCROLLVIEW' : 'FLATLIST'}
+                dropDownContainerStyle={{ maxHeight: 300 }}
+                listMode='FLATLIST'
               />
             </View>
             {editMarca === 'otro_tipo' && (
@@ -239,8 +240,8 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
                 value={editAccion}
                 setValue={setEditAccion}
                 placeholder="Selecciona la acción realizada"
-                dropDownContainerStyle={{ maxHeight: 200 }}
-                listMode={Platform.OS === 'android' ? 'SCROLLVIEW' : 'FLATLIST'}
+                dropDownContainerStyle={{ maxHeight: 300 }}
+                listMode='FLATLIST'
               />
             </View>
 
@@ -288,6 +289,7 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
             <TouchableOpacity onPress={onClose} style={{ marginTop: 10 }}>
               <Text style={{ color: '#888' }}>Cancelar</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>

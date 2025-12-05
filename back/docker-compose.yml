@@ -1,4 +1,4 @@
-name : appgeo
+name: appgeo
 
 services:
   # Base de datos MySQL
@@ -35,6 +35,8 @@ services:
     volumes:
       # Volumen persistente para imágenes subidas
       - ./uploads:/app/uploads
+      # Volumen para servir el APK
+      - ./apk:/app/apk
     command: npm run start
     environment:
       - NODE_ENV=development
@@ -56,5 +58,3 @@ networks:
     driver: bridge
   appgeo-backend:
     driver: bridge
-
-

@@ -21,26 +21,21 @@ export async function getBaseUrl(): Promise<string> {
   if (resolvedBase) return resolvedBase;
   for (const base of CANDIDATE_BASES) {
     try {
-      // Probar conectividad rápida: HEAD /health (si existe) o GET /marcadores (permitirá 404/405)
-      const res = await withTimeout(fetch(`${base}/health`, { method: 'GET' }), 800);
+      console.log('getBaseUrl - Intentando:', base);
+      // Probar conectividad al backend con más tiempo de espera
+      const res = await withTimeout(fetch(`${base}/health`, { method: 'GET' }), 3000);
       if (res.ok || res.status === 404 || res.status === 405) {
+        console.log('getBaseUrl - Éxito con:', base);
         resolvedBase = base;
         return base;
       }
     } catch (e) {
+      console.log('getBaseUrl - Falló:', base, e);
       // Ignorar y probar el siguiente
-    }
-    try {
-      const res2 = await withTimeout(fetch(`${base}/marcadores`, { method: 'HEAD' }), 800);
-      if (res2.ok || res2.status === 404 || res2.status === 405) {
-        resolvedBase = base;
-        return base;
-      }
-    } catch (e) {
-      // ignorar
     }
   }
   // Fallback: primera opción
+  console.log('getBaseUrl - Fallback a:', CANDIDATE_BASES[0]);
   resolvedBase = CANDIDATE_BASES[0];
   return resolvedBase;
 }
@@ -62,16 +57,26 @@ export class MarkerApiRepository implements MarkerRepository {
   async add(marker: Marker): Promise<Marker | void> {
     try {
       const base = await getBaseUrl();
+      console.log('MarkerApiRepository.add - Base URL:', base);
+      console.log('MarkerApiRepository.add - Enviando marker:', JSON.stringify(marker).length, 'bytes');
+      
       const response = await fetch(`${base}/marcadores`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(marker),
       });
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      
+      console.log('MarkerApiRepository.add - Response status:', response.status);
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('MarkerApiRepository.add - Error response:', errorText);
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
       const data = await response.json();
+      console.log('MarkerApiRepository.add - Response data:', data);
       return data;
-    } catch (error) {
-      console.error('MarkerApiRepository.add error', error);
+    } catch (error: any) {
+      console.error('MarkerApiRepository.add error:', error?.message || error);
       return;
     }
   }

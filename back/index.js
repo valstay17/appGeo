@@ -11,17 +11,26 @@ const prisma = new PrismaClient();
 
 app.use(cors());
 
-// Warm-up: conectar a la DB al iniciar el servidor para evitar la latencia del primer query
-(async () => {
-  try {
-    await prisma.$connect();
-    // ping simple para calentar el pool/engine
-    await prisma.$queryRaw`SELECT 1`;
-    console.log('[DB] Conectada y lista');
-  } catch (e) {
-    console.error('[DB] Error al conectar en el arranque:', e && e.message ? e.message : e);
+// Warm-up con reintentos: esperar a que la DB esté lista al arrancar
+async function waitForDb(maxRetries = 20, delayMs = 2000) {
+  for (let i = 1; i <= maxRetries; i++) {
+    try {
+      await prisma.$connect();
+      await prisma.$queryRaw`SELECT 1`;
+      console.log('[DB] Conectada y lista');
+      return;
+    } catch (e) {
+      console.error(`[DB] intento ${i}/${maxRetries} falló:`, e && e.message ? e.message : e);
+      if (i === maxRetries) {
+        console.error('[DB] No se pudo conectar tras reintentos');
+        return;
+      }
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
   }
-})();
+}
+
+waitForDb();
 
 // DEBUG: registrador de peticiones (temporal) - registra método, ruta y cabeceras principales
 app.use((req, res, next) => {
@@ -336,6 +345,27 @@ app.post('/import-shp', async (req, res) => {
     console.error('Error en /import-shp:', err);
     return res.status(500).json({ error: 'Error al importar shapefile', details: err && err.message });
   }
+});
+
+// Endpoint para descargar el APK
+app.get('/download/apk', (req, res) => {
+  // El volumen monta ../android en /app/android dentro del contenedor
+  const APK_PATH = './apk/app-release.apk';
+  
+  // Verificar que el archivo existe
+  if (!fs.existsSync(APK_PATH)) {
+    console.error('APK no encontrado en:', APK_PATH);
+    return res.status(404).json({ error: 'APK no encontrado' });
+  }
+  
+  res.download(APK_PATH, 'appgeo.apk', (err) => {
+    if (err) {
+      console.error('Error al descargar APK:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Error al descargar el APK' });
+      }
+    }
+  });
 });
 
 app.listen(3000, "0.0.0.0", () => {
