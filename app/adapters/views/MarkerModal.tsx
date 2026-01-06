@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from "react";
 import { Alert, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import DropDownPicker from 'react-native-dropdown-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { uriToDataUrl } from '../../application/services/mediaService';
 import { Marker } from "../../domain/entities/Marker";
 
@@ -14,6 +15,7 @@ interface MarkerModalProps {
 }
 
 export default function MarkerModal({ visible, marker, onClose, updateMarker, removeMarker }: MarkerModalProps) {
+  const insets = useSafeAreaInsets();
   // Estados para DropDownPicker (deben estar dentro del componente y siempre en el mismo orden)
   const [openPoste, setOpenPoste] = useState(false);
   const [openLum, setOpenLum] = useState(false);
@@ -129,7 +131,7 @@ export default function MarkerModal({ visible, marker, onClose, updateMarker, re
 
   return (
       <Modal visible={visible} transparent animationType="slide">
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingBottom: insets.bottom }}>
           <View style={{ backgroundColor: "white", padding: 20, borderRadius: 10, maxHeight: '80%', width: '90%' }}>
             <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled={true}>
               <Text>Información del marcador</Text>

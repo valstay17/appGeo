@@ -235,6 +235,10 @@ export function parseKmlMarkers(kml: string, imagesMap?: Record<string, string>)
         if (mFecha) { fechaStr = mFecha[1].trim(); continue; }
       }
 
+      // Deduplicar fotos por URL para evitar conteos duplicados cuando
+      // el KML incluye <img src="..."> y líneas "Foto N: ..." simultáneamente
+      const uniquePhotos = Array.from(new Set(photos.map(p => (p || '').trim()).filter(Boolean)));
+
       // coordinates: look for Point->coordinates first
       let coordMatch = pm.match(/<Point[\s\S]*?>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>[\s\S]*?<\/Point>/i);
       if (!coordMatch) {
@@ -268,7 +272,7 @@ export function parseKmlMarkers(kml: string, imagesMap?: Record<string, string>)
         latitude: lat,
         longitude: lon,
         title: name || '',
-        photos,
+        photos: uniquePhotos,
         streetNumber: (streetNumber || '') as any,
         poste: (poste || '') as any,
         lum: (lum || '') as any,

@@ -263,7 +263,7 @@ export function useMarkersController() {
     updateMarker,
     removeMarker,
     clearSessionMarkers,
-    
+
     showUserLocation,
     toggleUserLocation,
   };

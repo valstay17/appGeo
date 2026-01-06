@@ -4,6 +4,7 @@ import { Alert, Dimensions, Image, Modal, Platform, SafeAreaView, StatusBar, Tex
 import DropDownPicker from 'react-native-dropdown-picker';
 import { exportMarkersToCSV, exportMarkersToKML, exportMarkersToKMZ, exportMarkersToSHPBackend } from "./application/services/exportService";
 import { importMarkersFromCsvUri } from "./application/services/importService";
+import { AuthProvider, useAuth } from "./infrastructure/context/AuthContext";
 import { MarkersProvider, useMarkers } from "./infrastructure/context/MarkersContext";
 
 const { width, height } = Dimensions.get("window");
@@ -12,6 +13,7 @@ const HEADER_HEIGHT = Math.max(50, Math.min(height * 0.35, width * 0.35));
 function LayoutContent() {
   const ctrl = useMarkers();
   const { markers } = ctrl;
+  const { currentView } = useAuth();
   const [importing, setImporting] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [filename, setFilename] = useState(() => {
@@ -178,6 +180,7 @@ function LayoutContent() {
     <SafeAreaView style={{ flex: 1, backgroundColor: "#ffffffff" }}>
       <View style={{ flex: 1, flexDirection: "column" }}>
         {/* Barra superior */}
+        {currentView === "map" && (
           <View style={{
             height: HEADER_HEIGHT,
             justifyContent: 'center',
@@ -212,6 +215,7 @@ function LayoutContent() {
               </TouchableOpacity>
             </View>
           </View>
+        )}
         {/* Modal de menú */}
         <Modal
           visible={menuVisible}
@@ -323,8 +327,10 @@ function LayoutContent() {
 
 export default function Layout() {
   return (
-    <MarkersProvider>
-      <LayoutContent />
-    </MarkersProvider>
+    <AuthProvider>
+        <MarkersProvider>
+          <LayoutContent />
+        </MarkersProvider>
+    </AuthProvider>
   );
 }

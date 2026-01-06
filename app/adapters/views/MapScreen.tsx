@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Marker } from "../../domain/entities/Marker";
 import MapViewComponent from "./MapViewComponent";
 import MarkerModal from "./MarkerModal";
@@ -31,23 +32,25 @@ export default function MapScreen(props: MapScreenProps) {
   };
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <View style={{ flex: 1 }}>
-        
-        <MapViewComponent
-          {...props}
-          onMarkerPress={openModal}
-          showUserLocation={props.showUserLocation}
-          toggleUserLocation={props.toggleUserLocation}
-        />
-        <MarkerModal
-          visible={modalVisible}
-          marker={selectedMarker}
-          onClose={closeModal}
-          updateMarker={props.updateMarker}
-          removeMarker={props.removeMarker}
-        />
-      </View>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <View style={{ flex: 1 }}>
+          
+          <MapViewComponent
+            {...props}
+            onMarkerPress={openModal}
+            showUserLocation={props.showUserLocation}
+            toggleUserLocation={props.toggleUserLocation}
+          />
+          <MarkerModal
+            visible={modalVisible}
+            marker={selectedMarker}
+            onClose={closeModal}
+            updateMarker={props.updateMarker}
+            removeMarker={props.removeMarker}
+          />
+        </View>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }

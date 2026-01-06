@@ -23,8 +23,9 @@ RUN npx prisma generate
 # Exponer puerto
 EXPOSE 3000
 
-# Crear directorio para uploads
-RUN mkdir -p /app/uploads
+# Crear directorio para uploads y apk
+RUN mkdir -p /app/uploads /app/apk
 
 # Comando para ejecutar migraciones y arrancar el servidor
 CMD npx prisma migrate deploy && npm run start
+
